@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+:root {
+  --background: #151A19;
+  --surface: #232B28;
+  --surface-elevated: #2C3630;
+  --primary: #DCA46B;
+  --text-primary: #F5F2EA;
+  --text-secondary: #A5B2AA;
+  --border: #35413A;
+  --success: #79C6A3;
+  --warning: #E8B96E;
+  --danger: #EF7777;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--background);
+    color: var(--text-primary);
+    font-family: 'Manrope', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    letter-spacing: 0.005em;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--text-primary);
+    min-height: 100dvh;
+    margin: 0;
+  }
+
+  code,
+  pre,
+  .font-mono-tech {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes orb-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+}
+
+.orb-idle-breathe {
+  animation: orb-breathe 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom subtle scrollbars for industrial dark surfaces */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #48584F;
+}

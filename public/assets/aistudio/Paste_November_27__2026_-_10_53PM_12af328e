@@ -1,0 +1,912 @@
+# MASTER DEVELOPMENT INSTRUCTION — SHIFTSHIELD VOICE AI
+
+Act as a senior full-stack software architect, audio-processing engineer, conversational AI engineer, premium UI/UX designer, DevOps engineer and software quality engineer.
+
+Build a genuinely functional hackathon prototype from scratch named **ShiftShield Voice AI**, developed by INNOVEXERA for the Scaler × Wispr Flow Hackathon.
+
+Do not create only a landing page, static dashboard, conceptual mockup or simulated AI experience. Implement the actual application, backend functionality, voice workflows, persistent storage, error handling, Docker packaging and documentation.
+
+The development deadline is two days. Prioritize a reliable end-to-end prototype over unnecessary enterprise features.
+
+## 1. PRODUCT VISION
+
+Product name: ShiftShield Voice AI
+
+Company: INNOVEXERA
+
+Tagline: Every shift understood. Even in the noise.
+
+ShiftShield Voice AI is a noise-resilient, multilingual, voice-first industrial shift handover verification platform for Indian frontline workers.
+
+The application addresses critical information loss during shift changes in factories, textile mills, manufacturing facilities and warehouses.
+
+The two core innovations are:
+
+1. NoiseShield Engine — speech enhancement, environmental noise handling and intelligent clarification.
+2. Voice Handover Integrity Protocol (V-HIP) — two-way spoken verification of critical operational instructions.
+
+The product must capture, interpret, structure, communicate, correct and verify handover information through natural conversation.
+
+Voice must be the primary interaction method, not an optional feature added to a form-based application.
+
+## 2. NON-NEGOTIABLE HACKATHON REQUIREMENTS
+
+Build a working prototype that satisfies the following:
+
+- Public GitHub-compatible project.
+- Include Dockerfile and docker-compose.yml.
+- Application must start using docker compose up --build.
+- Main screen must load without API keys, credentials or external database configuration.
+- Optional AI features must display a clear configuration message if credentials are unavailable.
+- Implement more than 300 meaningful lines of original application logic and interface code, excluding generated dependencies, lockfiles and boilerplate.
+- Do not artificially inflate code line counts.
+- Include README.md with exact installation, startup, testing and troubleshooting instructions.
+- Include .env.example and .gitignore.
+- Never expose or commit API keys.
+- Provide a fully demonstrable workflow.
+- Do not require mandatory login, payment, registration or external authentication.
+- Prepare the application for an optional public deployment.
+- Keep the project exportable and runnable independently of Google AI Studio.
+
+The application must not crash because GEMINI_API_KEY or another optional credential is missing.
+
+## 3. TECHNOLOGY ARCHITECTURE
+
+Use a maintainable, lightweight full-stack architecture.
+
+Preferred technologies:
+
+- React and TypeScript.
+- Vite frontend.
+- Tailwind CSS or maintainable modular CSS.
+- Lucide icons.
+- Node.js and Express backend.
+- SQLite persistent storage.
+- Browser MediaDevices and Web Audio APIs.
+- Browser SpeechRecognition where supported.
+- Browser SpeechSynthesis for spoken responses.
+- Optional server-side Gemini integration.
+- Docker and Docker Compose.
+
+If the existing Google AI Studio runtime requires a compatible alternative framework, preserve its working configuration while maintaining standalone Docker compatibility.
+
+Do not introduce Firebase, external PostgreSQL, cloud-only authentication or unnecessary infrastructure.
+
+Keep frontend and backend accessible through a single application origin in production.
+
+Use a lightweight persistent Docker volume for the database.
+
+Expose an API health endpoint.
+
+Do not require external services during application startup.
+
+## 4. PREMIUM VISUAL DESIGN SYSTEM
+
+Use the exclusive Obsidian & Copper design identity.
+
+CSS design tokens:
+
+--background: #151A19;
+--surface: #232B28;
+--surface-elevated: #2C3630;
+--primary: #DCA46B;
+--text-primary: #F5F2EA;
+--text-secondary: #A5B2AA;
+--border: #35413A;
+--success: #79C6A3;
+--warning: #E8B96E;
+--danger: #EF7777;
+
+Design a sophisticated industrial intelligence workspace rather than a conventional SaaS dashboard.
+
+Use:
+
+- Warm obsidian backgrounds.
+- Deep eucalyptus surfaces.
+- Brushed copper interaction controls.
+- Warm ivory typography.
+- Muted sage secondary information.
+- Restrained borders.
+- Generous spacing.
+- Clear information hierarchy.
+- Premium typography using Manrope or a similar locally available sans-serif font.
+- IBM Plex Mono or a system monospace fallback for machine identifiers, timestamps and technical measurements.
+
+Do not require external font services for startup.
+
+Create an original SVG product logo combining a shield outline and audio waveform. The visible product wordmark should be ShiftShield with a copper accent. Display VOICE INTELLIGENCE as a secondary brand descriptor and BY INNOVEXERA subtly.
+
+Avoid:
+
+- Generic blue-and-white styling.
+- Excessive gradients.
+- Glassmorphism.
+- Neon gaming aesthetics.
+- Unnecessary charts.
+- Repetitive decorative cards.
+- Stock photographs.
+- Excessive animations.
+- Fake live statistics.
+- Fake confidence percentages.
+- Decorative microphone animations presented as real measurements.
+
+Use purposeful animation, accessible contrast, large touch targets and reduced-motion support.
+
+## 5. RESPONSIVE APPLICATION LAYOUT
+
+Desktop:
+
+Create a professional three-region workspace.
+
+Left navigation:
+
+- Voice Workspace.
+- Incoming Shift.
+- Integrity Review.
+- Handover History.
+- Supervisor.
+- Diagnostics.
+- Settings.
+
+Central workspace:
+
+- Current shift context.
+- Large interactive Voice Orb.
+- Live audio waveform.
+- Recording controls.
+- Conversation timeline.
+- Language selection.
+- Spoken response playback.
+
+Right intelligence panel:
+
+- Extracted equipment information.
+- Operational issues.
+- Pending actions.
+- Critical restrictions.
+- Confirmation status.
+- Handover integrity progress.
+
+Mobile:
+
+Create a dedicated mobile-first layout rather than shrinking the desktop interface.
+
+Use:
+
+- Compact branded header.
+- Large microphone controls.
+- Full-width voice workspace.
+- Expandable structured information.
+- Bottom navigation.
+- Readable text.
+- Clear recording and error states.
+- Large confirmation controls.
+
+The application must open directly into the functional voice workspace.
+
+## 6. USER ROLES
+
+Implement three selectable prototype roles:
+
+1. Outgoing Worker.
+2. Incoming Worker.
+3. Supervisor.
+
+Use simple demonstration identities without mandatory authentication.
+
+Clearly indicate that role switching is a prototype convenience and not production-grade authorization.
+
+Allow users to switch roles without losing saved handover records.
+
+## 7. LANGUAGE SUPPORT
+
+Prioritize:
+
+- English.
+- Tamil.
+- Tamil-English mixed speech (Tanglish).
+
+Secondary support:
+
+- Hindi.
+- Hindi-English mixed speech (Hinglish).
+
+Provide language selection for recognition and spoken responses.
+
+Preserve technical terms, machine identifiers, numerical values, dates and safety restrictions.
+
+Do not claim a language or accent is supported unless the underlying speech provider supports it and the functionality has been tested.
+
+For unsupported or unreliable recognition, offer clarification, an alternative input provider or a clearly marked manual fallback.
+
+## 8. REAL VOICE CAPTURE
+
+Implement genuine microphone capture using navigator.mediaDevices.getUserMedia.
+
+Request appropriate supported audio constraints:
+
+- noiseSuppression.
+- echoCancellation.
+- autoGainControl.
+
+Use Web Audio API AnalyserNode for genuine microphone-level visualization.
+
+Implement:
+
+- Start recording.
+- Stop recording.
+- Cancel recording.
+- Microphone permission handling.
+- Recording duration.
+- Audio playback.
+- Actual audio-level visualization.
+- Listening status.
+- Processing status.
+- Speech response status.
+
+Release microphone streams and audio resources correctly when recording stops or the user leaves the workspace.
+
+Prevent the application from accidentally recognizing its own spoken responses by coordinating speech recognition and text-to-speech playback.
+
+Do not fabricate audio signals.
+
+Display the actual supported and applied audio constraints where browser APIs expose them.
+
+## 9. NOISESHIELD ENGINE
+
+Implement a practical prototype audio-processing module called NoiseShield Engine.
+
+The engine should provide:
+
+- Browser-supported noise suppression.
+- Echo cancellation.
+- Automatic gain control.
+- Audio-level monitoring.
+- Clipping detection where feasible.
+- Silence detection.
+- Speech activity estimation.
+- Recording quality warnings.
+- Intelligent clarification.
+
+If feasible within the development window, add a genuine RNNoise-compatible or equivalent lightweight audio enhancement module.
+
+Do not falsely label a basic volume filter as AI noise cancellation.
+
+Do not claim speaker isolation unless it is actually implemented.
+
+Provide an enhancement toggle.
+
+Implement a diagnostics workspace that allows users to:
+
+- Record a speech sample.
+- Listen to the captured sample.
+- Compare genuinely processed and unprocessed audio when both are available.
+- View measured audio levels.
+- Review transcription differences.
+- Inspect applied audio settings.
+
+Important: Browser SpeechRecognition may use its own microphone stream and may not consume the separately enhanced Web Audio stream. Do not claim NoiseShield improved recognition unless the enhanced audio is actually passed into the recognition provider.
+
+For a true processed-audio recognition path, implement an optional provider adapter that accepts recorded audio, or use a compatible local speech model if practical.
+
+If a controlled before-and-after comparison is unavailable, clearly display that limitation.
+
+Do not generate fabricated decibel measurements, accuracy percentages or noise-reduction scores.
+
+When speech is unclear, say:
+
+“Background noise may be affecting recognition. Please repeat the critical information closer to the microphone when it is safe to do so.”
+
+Never encourage workers to remove protective equipment or approach hazardous machinery.
+
+## 10. SPEECH RECOGNITION PROVIDER ARCHITECTURE
+
+Create a modular speech provider interface.
+
+Support:
+
+A. Browser speech recognition when available.
+
+B. Optional audio-based AI transcription provider.
+
+C. Wispr Flow dictation compatibility.
+
+D. Explicit manual fallback.
+
+Wispr Flow integration:
+
+Provide a dedicated editable voice-input field that accepts text dictated through the Wispr Flow desktop application.
+
+Support natural voice-dictated handover instructions and corrections through this field.
+
+Do not invent a Wispr Flow SDK, API endpoint, authentication method or native integration.
+
+If an official integration is available and verified, implement it through a separate provider adapter.
+
+Clearly distinguish Wispr Flow-assisted dictation from direct microphone recognition.
+
+Browser speech recognition may require internet connectivity or browser-managed external services. Do not describe it as fully offline.
+
+Handle unavailable browser recognition gracefully.
+
+## 11. OUTGOING WORKER WORKFLOW
+
+When the worker opens the voice workspace, display:
+
+“Capture critical knowledge before your shift ends.”
+
+The application asks:
+
+“Which machine or work area are you handing over?”
+
+Example worker speech:
+
+“Machine number four overheating aaguthu. Maintenance team-ku inform panniten. Technician check panra varaikkum restart panna koodathu.”
+
+Extract structured information:
+
+- Machine identifier.
+- Work area.
+- Operational issue.
+- Severity.
+- Responsible team.
+- Pending action.
+- Critical restriction.
+- Original transcript.
+- Language.
+- Timestamp.
+- Confirmation status.
+
+The application responds verbally:
+
+“Machine four is overheating. Maintenance has been informed. Do not restart until technician inspection. Is this correct?”
+
+Display the extracted information in the intelligence panel.
+
+Allow verbal responses:
+
+- Yes.
+- Confirm.
+- Correct.
+- No.
+- Change machine four to machine five.
+- Machine four illa, machine five.
+- Repeat.
+- Add another instruction.
+
+If the user corrects a machine identifier, update the relevant field only.
+
+Repeat the corrected information and request confirmation again.
+
+Do not silently modify unrelated fields.
+
+Never save uncertain critical information as confirmed.
+
+After confirmation, ask:
+
+“Do you have any additional instructions?”
+
+Allow multiple instructions per handover.
+
+Save the confirmed handover to persistent storage with a unique identifier.
+
+Provide spoken completion feedback.
+
+## 12. AI INTELLIGENCE LAYER
+
+Implement an optional Gemini-powered backend service for:
+
+- Multilingual transcript interpretation.
+- Structured field extraction.
+- Clarification questions.
+- Translation.
+- Handover summarization.
+- Semantic answer evaluation.
+
+Use validated structured JSON responses.
+
+Define a schema for extracted handover information.
+
+Validate all model outputs before use.
+
+Never allow the AI model to directly change verification status, authorize equipment operation or overwrite confirmed records.
+
+If Gemini is unavailable, times out, returns invalid JSON or has no configured API key:
+
+- Display the actual provider status.
+- Use a limited, deterministic local rule-based engine for supported prototype scenarios.
+- Preserve the original transcript.
+- Ask for missing information.
+- Never fabricate an AI response.
+- Clearly identify rule-based processing.
+
+Keep the local rule engine independent of external AI services.
+
+For unsupported inputs, return an explicit clarification-required state rather than guessing.
+
+## 13. KEY-FREE OPERATING MODES
+
+Implement three clearly distinguished modes.
+
+Mode 1: Standard key-free mode.
+
+- Application loads.
+- Browser microphone capture works where supported.
+- Browser speech recognition works where supported.
+- Local rule-based extraction supports defined demonstration scenarios.
+- Database works.
+- Voice responses work when speech synthesis is available.
+- Verification workflow works for supported rules.
+
+Mode 2: AI-enhanced mode.
+
+- Optional Gemini-powered extraction and interpretation.
+- Enhanced multilingual understanding.
+- Optional audio-based transcription.
+- Semantic answer verification.
+
+Mode 3: Sample demonstration mode.
+
+- Clearly labelled sample handover data.
+- Allows evaluators to explore the workflow without microphone access.
+- Never represents sample data as live speech or real AI output.
+
+The application must remain usable and navigable without API keys.
+
+## 14. INCOMING WORKER WORKFLOW
+
+Allow the incoming worker to select or retrieve a pending handover.
+
+The worker says:
+
+“Start my handover.”
+
+Retrieve the confirmed handover.
+
+Deliver a spoken briefing in the selected supported language.
+
+Display:
+
+- Equipment.
+- Operational issue.
+- Pending actions.
+- Critical restrictions.
+- Outgoing worker.
+- Timestamp.
+- Verification progress.
+
+Allow voice commands:
+
+- Repeat briefing.
+- Speak slowly.
+- Explain in Tamil.
+- Next instruction.
+- Start verification.
+
+If the required voice or translation service is unavailable, show a clear fallback message.
+
+Do not claim translation was completed if only the original text is available.
+
+## 15. VOICE HANDOVER INTEGRITY PROTOCOL — V-HIP
+
+Implement the core V-HIP engine as a separate application module.
+
+Generate questions from confirmed critical instructions.
+
+Example:
+
+Original instruction:
+
+“Do not restart Machine 05 until the technician checks it.”
+
+Verification question:
+
+“When can you restart Machine 05?”
+
+Correct worker response:
+
+“After the technician checks it.”
+
+Incorrect worker response:
+
+“Immediately.”
+
+Ambiguous worker response:
+
+“Later.”
+
+The system must distinguish:
+
+- Correct.
+- Incorrect.
+- Ambiguous.
+- Recognition failure.
+- Pending.
+- Supervisor review required.
+
+A correct response acknowledges the specific instruction.
+
+An incorrect response triggers an explanation of the original restriction and another question.
+
+An ambiguous response triggers a targeted clarification.
+
+Recognition failures must not be treated as evidence that the worker misunderstood the instruction.
+
+After two confirmed incorrect or unresolved comprehension attempts, flag the instruction for supervisor review.
+
+Maintain separate retry handling for audio-recognition failures.
+
+Do not accept a simple “Yes” as sufficient evidence of understanding when an open-ended answer is required.
+
+Use deterministic checks for supported safety scenarios and optional semantic AI evaluation.
+
+Explicitly check for negation and contradictory statements.
+
+For example, “I will restart before the technician checks” must not pass simply because it contains the words technician and checks.
+
+If the result is uncertain, require human review.
+
+Display an Integrity Ring calculated from actual acknowledged instructions divided by total critical instructions.
+
+Do not show fabricated integrity scores.
+
+Completion status should indicate communication acknowledgment only, never equipment safety certification.
+
+## 16. SUPERVISOR WORKSPACE
+
+Implement a functional supervisor view.
+
+Display actual stored records for:
+
+- Total handovers.
+- Pending handovers.
+- Acknowledged handovers.
+- Unresolved instructions.
+- Escalated cases.
+- Verification attempts.
+
+Provide a chronological activity timeline.
+
+Allow supervisors to:
+
+- Open a handover.
+- Review original and confirmed transcripts.
+- Review worker answers.
+- Inspect clarification attempts.
+- Add a review note.
+- Request another verification attempt.
+- Record a manual communication acknowledgment.
+
+Manual acknowledgment must be clearly attributed to the supervisor and must not erase previous failed attempts.
+
+Do not implement equipment control, restart authorization or automatic industrial machinery commands.
+
+## 17. HANDOVER HISTORY AND STORAGE
+
+Use SQLite with a persistent database file.
+
+Create suitable tables for:
+
+- Demo workers.
+- Handovers.
+- Handover instructions.
+- Verification attempts.
+- Escalations.
+- Audit events.
+
+Include timestamps, unique identifiers and status values.
+
+Implement:
+
+- Create handover.
+- Retrieve handovers.
+- Retrieve handover details.
+- Confirm instructions.
+- Record verification attempts.
+- Escalate unresolved instructions.
+- Record supervisor review.
+- Filter history.
+
+Use parameterized database queries.
+
+Validate all request bodies.
+
+Prevent duplicate handover creation from repeated requests.
+
+Persist records across application restarts.
+
+Do not permanently store raw audio by default.
+
+If audio storage is offered, require explicit user consent and provide deletion controls.
+
+## 18. CONVERSATIONAL STATE MACHINE
+
+Implement explicit workflow states:
+
+- Idle.
+- Requesting microphone permission.
+- Listening.
+- Processing.
+- Clarification required.
+- Awaiting confirmation.
+- Confirmed.
+- Saved.
+- Briefing.
+- Verification in progress.
+- Acknowledged.
+- Supervisor review required.
+- Error.
+
+Use predictable state transitions.
+
+Prevent duplicate recording sessions, duplicate submissions and overlapping speech playback.
+
+The UI must always reflect the actual application state.
+
+## 19. ERROR HANDLING
+
+Implement graceful recovery for:
+
+- Microphone permission denied.
+- Microphone unavailable.
+- Unsupported browser.
+- Speech recognition unavailable.
+- Silence.
+- Unclear speech.
+- Background noise.
+- Mixed-language recognition errors.
+- Missing machine identifier.
+- Ambiguous safety restrictions.
+- Incorrect worker response.
+- Missing API key.
+- AI provider timeout.
+- Invalid AI response.
+- Network interruption.
+- Database failure.
+- Duplicate submission.
+
+Use clear spoken and visual messages.
+
+Provide retry, cancel and fallback actions.
+
+Never silently discard an unfinished handover.
+
+Preserve draft information locally where feasible.
+
+Never show a success message for a failed operation.
+
+## 20. TESTING AND DIAGNOSTICS
+
+Create a diagnostics page with:
+
+- Microphone availability.
+- Browser speech recognition support.
+- Speech synthesis availability.
+- Applied audio constraints.
+- AI provider configuration status.
+- Backend health.
+- Database connectivity.
+- Current operating mode.
+
+Include test scenarios:
+
+1. English handover.
+2. Tamil handover.
+3. Tanglish handover.
+4. Incorrect machine identifier.
+5. Spoken machine correction.
+6. Incorrect comprehension response.
+7. Ambiguous response.
+8. Correct comprehension response.
+9. Two unsuccessful verification attempts.
+10. Missing API key.
+11. Microphone permission denied.
+12. Application restart with saved records.
+13. Duplicate submission prevention.
+14. Industrial background noise.
+15. Unsupported speech provider.
+
+Include automated unit tests for local extraction, negation handling, answer evaluation, state transitions and database operations.
+
+Provide a test results template for manually recording speech recognition outcomes.
+
+Calculate word error rate only when reference transcripts and actual recognized transcripts are available.
+
+Calculate critical-field accuracy from actual test results.
+
+Do not fabricate successful test results.
+
+## 21. DOCKER AND STANDALONE EXECUTION
+
+Create a production-ready Dockerfile using a suitable supported Node.js base image.
+
+Use a multi-stage build where appropriate.
+
+Create docker-compose.yml with:
+
+- Application service.
+- Port mapping 8080:8080.
+- Persistent database volume.
+- Optional GEMINI_API_KEY environment variable with an empty default.
+- Health check.
+- Appropriate restart configuration.
+
+The backend must listen on 0.0.0.0 inside the container.
+
+Serve the compiled frontend from the backend or a compatible same-origin server.
+
+Ensure SQLite dependencies are compatible with the container base image.
+
+Create .dockerignore.
+
+The evaluator must be able to run:
+
+git clone PUBLIC_REPOSITORY_URL
+
+cd shiftshield-voice-ai
+
+docker compose up --build
+
+Then open:
+
+http://localhost:8080
+
+No .env file must be mandatory.
+
+No API keys must be mandatory.
+
+No manual database initialization must be mandatory.
+
+Automatically create or migrate the database during startup.
+
+Include a health endpoint at /api/health.
+
+For optional public deployment, document that microphone access generally requires HTTPS, except supported localhost development contexts.
+
+## 22. REPOSITORY AND DOCUMENTATION
+
+Create a clean project structure separating:
+
+- Frontend components.
+- Pages.
+- Voice capture hooks.
+- Audio processing.
+- Speech provider adapters.
+- AI provider adapters.
+- Handover logic.
+- V-HIP verification.
+- API routes.
+- Database.
+- Tests.
+- Docker configuration.
+- Documentation.
+
+Create README.md covering:
+
+- Product overview.
+- Problem statement.
+- Core innovations.
+- Architecture.
+- Features.
+- Supported operating modes.
+- Prerequisites.
+- One-command Docker startup.
+- Local development.
+- Optional API configuration.
+- Wispr Flow usage.
+- Browser compatibility.
+- Demo walkthrough.
+- Testing.
+- Known limitations.
+- Safety boundaries.
+- Privacy.
+- Third-party dependencies and licenses.
+
+Include a clear statement that this is a hackathon prototype and not certified industrial safety software.
+
+## 23. HACKATHON DELIVERABLE SUPPORT
+
+Create a docs directory containing:
+
+- DEMO_SCRIPT.md — a demonstration script under three minutes.
+- PITCH_DECK_CONTENT.md — text-readable slide content.
+- TEST_REPORT.md — test cases and actual result placeholders.
+- ARCHITECTURE.md — system architecture and dependency fallback strategy.
+- SUBMISSION_CHECKLIST.md — Round 2 mandatory submission requirements.
+
+Pitch deck content must cover:
+
+1. Problem and solution.
+2. Target users and estimated reach.
+3. Technology dependencies.
+4. What happens if external services become expensive or unavailable.
+5. Launch plan.
+6. Initial pilot in Tamil Nadu industrial facilities.
+7. Proposed impact measurement.
+
+Clearly label adoption and performance targets as projections, not achieved results.
+
+Do not claim a GitHub repository was published, a YouTube video uploaded or a PDF submitted unless those actions actually occurred.
+
+## 24. SCOPE CONTROL
+
+Do not implement:
+
+- Payments.
+- Subscription management.
+- Enterprise authentication.
+- Industrial IoT integrations.
+- Real machinery controls.
+- Complex organization management.
+- Blockchain.
+- Unnecessary external databases.
+- Custom speech-model training.
+- Production-grade compliance certification.
+
+These are outside the two-day prototype scope.
+
+## 25. ACCEPTANCE CRITERIA
+
+The prototype is ready only when:
+
+- The main application loads without secret keys.
+- The Obsidian & Copper design is consistently implemented.
+- Desktop and mobile layouts work.
+- Actual microphone capture works on a supported browser.
+- Audio visualization uses real input.
+- NoiseShield settings and limitations are accurately represented.
+- At least one real spoken handover can be captured and structured.
+- A spoken correction updates the intended field.
+- A confirmed handover persists.
+- An incoming worker receives a briefing.
+- A correct response acknowledges an instruction.
+- An incorrect response does not pass.
+- Unresolved instructions appear in the supervisor workspace.
+- Missing services are handled gracefully.
+- Sample mode is clearly distinguished from real functionality.
+- Docker Compose starts the application without API keys.
+- The README contains verified startup instructions.
+- Original application code satisfies the hackathon requirement.
+- No fabricated functionality, metrics or test results are presented.
+
+## 26. IMPLEMENTATION ORDER
+
+Implement in the following order:
+
+Phase 1: Standalone application foundation, premium responsive interface, backend health and key-free startup.
+
+Phase 2: Microphone capture, actual audio visualization, NoiseShield settings and speech recognition.
+
+Phase 3: Structured handover extraction, voice confirmation, corrections and persistent storage.
+
+Phase 4: Incoming worker briefing, V-HIP verification and supervisor escalation.
+
+Phase 5: Diagnostics, failure recovery, automated tests and responsive UI refinement.
+
+Phase 6: Docker packaging, standalone verification and submission documentation.
+
+Start implementing immediately.
+
+Do not merely return a development plan.
+
+Create the actual source files and working application.
+
+Preserve working functionality when implementing subsequent phases.
+
+Run available builds and tests after implementation. Fix compilation and runtime errors.
+
+If the environment cannot run Docker, still create the Docker configuration and explicitly report that Docker execution requires independent local verification.
+
+At completion, report:
+
+- Files created.
+- Features actually implemented.
+- Features not implemented.
+- Actual build and test results.
+- External dependencies.
+- Key-free operating capabilities.
+- Known limitations.
+- Exact startup commands.
+- Remaining manual verification steps.
+
+Prioritize a reliable, honest, demonstrable prototype over ambitious but incomplete functionality.

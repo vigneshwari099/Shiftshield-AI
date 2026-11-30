@@ -1,0 +1,6 @@
+{
+  "name": "ShiftShield Voice AI",
+  "description": "Noise-resilient, multilingual, voice-first industrial shift handover verification platform by INNOVEXERA. Every shift understood. Even in the noise.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

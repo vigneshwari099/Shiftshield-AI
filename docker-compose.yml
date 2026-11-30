@@ -1,0 +1,25 @@
+services:
+  shiftshield:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: shiftshield-voice-ai
+    ports:
+      - "8080:8080"
+    environment:
+      - NODE_ENV=production
+      - PORT=8080
+      - DB_PATH=/app/data/shiftshield.db
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - shiftshield_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  shiftshield_data:
