@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
-  Keyboard,
+  Hand,
   Mic,
+  RefreshCw,
   RotateCcw,
   Square,
   Volume2,
@@ -19,37 +20,41 @@ export interface LivingVoiceOrbProps {
   customHeadline?: string | null;
   secondaryPrompt?: string | null;
   liveTranscript?: string | null;
+  interruptionLatencyMs?: number | null;
   onPrimaryAction: () => void;
-  onStopSpeaking?: () => void;
+  onInterrupt?: () => void;
   onRetry?: () => void;
   onFallbackAction?: () => void;
   fallbackActionLabel?: string;
   compact?: boolean;
+  minimal?: boolean;
 }
 
 const DEFAULT_HEADLINES: Record<LivingVoiceOrbState, string> = {
-  idle: 'Tap to speak.',
-  requesting_permission: 'Connecting to your microphone...',
-  listening: "I'm listening...",
-  silence_detected: "Take your time. I'm listening.",
-  processing: 'Understanding your handover...',
-  speaking: 'ShiftShield is speaking...',
-  awaiting_confirmation: 'Is this information correct?',
-  success: 'Operation completed.',
-  error_or_clarification: 'Attention required.',
-  wispr_ready: 'Wispr Flow dictation ready.',
+  idle: 'Ready',
+  connecting: 'Connecting',
+  requesting_permission: 'Allow microphone access',
+  listening: 'Listening',
+  silence_detected: 'Listening',
+  processing: 'Processing',
+  speaking: 'Speaking — tap to interrupt',
+  interrupted: 'Interrupted',
+  reconnecting: 'Reconnecting',
+  awaiting_confirmation: 'Ready to confirm',
+  success: 'Verified',
+  error_or_clarification: 'Error',
 };
 
 const PALETTE = {
-  bg: '#151A19',
-  surface: '#232B28',
-  surfaceElevated: '#2C3630',
-  copper: '#DCA46B',
-  ivory: '#F5F2EA',
-  sage: '#A5B2AA',
-  border: '#35413A',
-  success: '#79C6A3',
-  warning: '#E8B96E',
+  bg: '#101715',
+  surface: '#1B2520',
+  surfaceElevated: '#212E28',
+  copper: '#DFA76E',
+  ivory: '#F4F2ED',
+  sage: '#A9B8B0',
+  border: '#34443B',
+  success: '#6BC69A',
+  warning: '#E9B66C',
   danger: '#EF7777',
 };
 
@@ -69,17 +74,9 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 /**
- * Living Voice Orb — signature audio-reactive voice interface for ShiftShield Voice AI.
- *
- * Audio-honesty guarantees:
- * - In `listening` and `silence_detected`, radial frequency bars and concentric sound waves
- *   are driven strictly by real Web Audio API AnalyserNode time-domain + frequency-domain data
- *   and real RMS amplitude via requestAnimationFrame with zero React re-renders per frame.
- * - Never generates random numbers pretending to be microphone audio.
- * - In `speaking`, browser SpeechSynthesis does not expose raw playback audio samples, so the
- *   sage-green wave animation is explicitly marked as a decorative speaking-state indicator.
- * - In `wispr_ready`, microphone is never activated and no audio-reactive waves are drawn.
- * - Respects `prefers-reduced-motion`.
+ * Living Voice Orb — audio-reactive Gemini Live interface for ShiftShield AI.
+ * Driven by real Web Audio API AnalyserNode data (16kHz mic input or 24kHz Gemini Live PCM playback).
+ * Never fabricates audio activity when disconnected or silent.
  */
 export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
   orbState,
@@ -90,12 +87,14 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
   customHeadline,
   secondaryPrompt,
   liveTranscript,
+  interruptionLatencyMs,
   onPrimaryAction,
-  onStopSpeaking,
+  onInterrupt,
   onRetry,
   onFallbackAction,
   fallbackActionLabel,
   compact = false,
+  minimal = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isClippingRef = useRef<boolean>(isClipping);
@@ -120,7 +119,7 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const cssSize = compact ? 216 : 256;
+    const cssSize = compact ? 210 : 248;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = cssSize * dpr;
     canvas.height = cssSize * dpr;
@@ -128,11 +127,12 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
 
     const cx = cssSize / 2;
     const cy = cssSize / 2;
-    const innerRadius = compact ? 44 : 52;
+    const innerRadius = compact ? 42 : 50;
     const maxRadius = cssSize / 2 - 8;
 
     const isLiveAudioState =
-      (orbState === 'listening' || orbState === 'silence_detected') && analyser !== null;
+      (orbState === 'listening' || orbState === 'silence_detected' || orbState === 'speaking') &&
+      analyser !== null;
 
     const timeData = isLiveAudioState ? new Uint8Array(analyser.fftSize) : null;
     const freqData = isLiveAudioState ? new Uint8Array(analyser.frequencyBinCount) : null;
@@ -144,7 +144,6 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
     const startTime = performance.now();
 
     const drawStaticBackdropRings = (accentHex: string, opacityBoost = 1) => {
-      // Subtle concentric reference circles for industrial precision
       ctx.strokeStyle = hexToRgba(PALETTE.border, 0.7 * opacityBoost);
       ctx.lineWidth = 1;
       for (const rOffset of [14, 30, 48]) {
@@ -156,7 +155,6 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
         }
       }
 
-      // Subtle inner copper/accent perimeter halo
       const halo = ctx.createRadialGradient(cx, cy, innerRadius * 0.75, cx, cy, innerRadius + 38);
       halo.addColorStop(0, hexToRgba(accentHex, 0.16 * opacityBoost));
       halo.addColorStop(1, hexToRgba(accentHex, 0));
@@ -170,9 +168,6 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
       const elapsedSec = (now - startTime) / 1000;
       ctx.clearRect(0, 0, cssSize, cssSize);
 
-      // ============================================================
-      // STATES 3 & 4: LISTENING / SILENCE DETECTED (REAL WEB AUDIO)
-      // ============================================================
       if (isLiveAudioState && analyser && timeData && freqData) {
         analyser.getByteTimeDomainData(timeData);
         analyser.getByteFrequencyData(freqData);
@@ -183,15 +178,17 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
           sumSq += sample * sample;
         }
         const rawRms = Math.sqrt(sumSq / timeData.length);
-        // Smooth decay so waves settle gracefully during silence
         const smoothingFactor = rawRms > smoothedRms ? 0.24 : 0.1;
         smoothedRms += (rawRms - smoothedRms) * smoothingFactor;
 
-        // Normalized voice energy (0.0 -> 1.0) derived strictly from measured RMS
         const energy = Math.min(1, smoothedRms * 5.2);
-        const accent = isClippingRef.current ? PALETTE.danger : PALETTE.copper;
+        const accent =
+          orbState === 'speaking'
+            ? PALETTE.success
+            : isClippingRef.current
+              ? PALETTE.danger
+              : PALETTE.copper;
 
-        // Subtle reactive copper ambient glow
         const glowRadius = innerRadius + 24 + energy * 40;
         const glow = ctx.createRadialGradient(cx, cy, innerRadius * 0.65, cx, cy, glowRadius);
         glow.addColorStop(0, hexToRgba(accent, 0.12 + energy * 0.2));
@@ -202,7 +199,6 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
         ctx.arc(cx, cy, glowRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        // 3 concentric organic circular sound-wave layers modulated by real time-domain samples
         const layerSpecs = [
           { baseOffset: 14, gain: 22, alpha: 0.65, width: 1.8, phaseStep: 1 },
           { baseOffset: 28, gain: 32, alpha: 0.36, width: 1.4, phaseStep: 2 },
@@ -215,7 +211,7 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
         for (const layer of layerSpecs) {
           ctx.beginPath();
           for (let p = 0; p <= samplePoints; p++) {
-            const idx = ((p * stride + layer.phaseStep * 11) % timeData.length);
+            const idx = (p * stride + layer.phaseStep * 11) % timeData.length;
             const normalizedSample = (timeData[idx] - 128) / 128;
             const angle = (p / samplePoints) * Math.PI * 2;
             const waveDisplacement = reducedMotion
@@ -236,16 +232,14 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
           ctx.stroke();
         }
 
-        // 56 radial copper frequency bars driven directly by AnalyserNode frequency bins (voice band)
         const voiceBinsMax = Math.min(freqData.length - 1, Math.floor(freqData.length * 0.45));
         const barBaseRadius = innerRadius + 6;
-        const maxBarLen = compact ? 30 : 38;
+        const maxBarLen = compact ? 28 : 36;
 
         ctx.lineCap = 'round';
         for (let b = 0; b < barCount; b++) {
           const binIndex = Math.max(1, Math.floor((b / barCount) * voiceBinsMax));
           const rawNorm = freqData[binIndex] / 255;
-          // Smooth each bar without fabricating floor jitter
           smoothedBars[b] += (rawNorm - smoothedBars[b]) * (rawNorm > smoothedBars[b] ? 0.35 : 0.15);
           const barLen = Math.max(2, smoothedBars[b] * maxBarLen);
 
@@ -267,67 +261,36 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
         return;
       }
 
-      // ============================================================
-      // STATE 1: IDLE (Calm decorative breathing, mic inactive)
-      // ============================================================
       if (orbState === 'idle') {
         const breath = reducedMotion ? 0 : Math.sin(elapsedSec * 1.4) * 3.5;
         drawStaticBackdropRings(PALETTE.copper, 0.85);
-
         ctx.strokeStyle = hexToRgba(PALETTE.copper, 0.42);
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(cx, cy, innerRadius + 10 + breath, 0, Math.PI * 2);
         ctx.stroke();
-
-        ctx.strokeStyle = hexToRgba(PALETTE.copper, 0.18);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(cx, cy, innerRadius + 24 + breath * 1.4, 0, Math.PI * 2);
-        ctx.stroke();
-
-        if (!reducedMotion) {
-          rafId = requestAnimationFrame(drawFrame);
-        }
+        if (!reducedMotion) rafId = requestAnimationFrame(drawFrame);
         return;
       }
 
-      // ============================================================
-      // STATE 2: REQUESTING PERMISSION (Gentle circular progress arc)
-      // ============================================================
-      if (orbState === 'requesting_permission') {
-        drawStaticBackdropRings(PALETTE.copper, 0.8);
-        const startA = reducedMotion ? -Math.PI / 2 : elapsedSec * 2.1 - Math.PI / 2;
+      if (orbState === 'connecting' || orbState === 'requesting_permission' || orbState === 'reconnecting') {
+        const accent = orbState === 'reconnecting' ? PALETTE.warning : PALETTE.copper;
+        drawStaticBackdropRings(accent, 0.85);
+        const startA = reducedMotion ? -Math.PI / 2 : elapsedSec * 2.2 - Math.PI / 2;
         const arcRadius = innerRadius + 16;
-
-        ctx.strokeStyle = hexToRgba(PALETTE.border, 0.85);
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(cx, cy, arcRadius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = PALETTE.copper;
+        ctx.strokeStyle = accent;
         ctx.lineWidth = 2.5;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.arc(cx, cy, arcRadius, startA, startA + Math.PI * 0.72);
         ctx.stroke();
-
-        if (!reducedMotion) {
-          rafId = requestAnimationFrame(drawFrame);
-        }
+        if (!reducedMotion) rafId = requestAnimationFrame(drawFrame);
         return;
       }
 
-      // ============================================================
-      // STATE 5: PROCESSING (Smooth rotating copper precision rings)
-      // Distinct from live mic waveforms so users know mic is inactive
-      // ============================================================
       if (orbState === 'processing') {
         drawStaticBackdropRings(PALETTE.copper, 0.9);
         const rot = reducedMotion ? 0 : elapsedSec * 1.35;
-
-        // Outer segmented arc rotating clockwise
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(rot);
@@ -338,135 +301,69 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
         ctx.arc(0, 0, innerRadius + 18, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-
-        // Inner segmented arc rotating counter-clockwise
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-rot * 0.75);
-        ctx.strokeStyle = hexToRgba(PALETTE.copper, 0.42);
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([10, 16]);
-        ctx.beginPath();
-        ctx.arc(0, 0, innerRadius + 32, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        if (!reducedMotion) {
-          rafId = requestAnimationFrame(drawFrame);
-        }
+        if (!reducedMotion) rafId = requestAnimationFrame(drawFrame);
         return;
       }
 
-      // ============================================================
-      // STATE 6: AI SPEAKING (Sage-green decorative speaking waves)
-      // Explicitly decorative — SpeechSynthesis exposes no PCM stream
-      // ============================================================
       if (orbState === 'speaking') {
         drawStaticBackdropRings(PALETTE.success, 1.0);
-        const waveCount = 3;
-        for (let w = 0; w < waveCount; w++) {
-          const cycle = reducedMotion ? (w + 1) / (waveCount + 1) : ((elapsedSec * 0.55 + w / waveCount) % 1);
+        for (let w = 0; w < 3; w++) {
+          const cycle = reducedMotion ? (w + 1) / 4 : (elapsedSec * 0.55 + w / 3) % 1;
           const r = innerRadius + 8 + cycle * (maxRadius - innerRadius - 10);
-          const alpha = (1 - cycle) * 0.6;
-          ctx.strokeStyle = hexToRgba(PALETTE.success, alpha);
+          ctx.strokeStyle = hexToRgba(PALETTE.success, (1 - cycle) * 0.6);
           ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.stroke();
         }
-
-        if (!reducedMotion) {
-          rafId = requestAnimationFrame(drawFrame);
-        }
+        if (!reducedMotion) rafId = requestAnimationFrame(drawFrame);
         return;
       }
 
-      // ============================================================
-      // STATE 7: AWAITING CONFIRMATION (Calm rhythmic copper pulse)
-      // ============================================================
-      if (orbState === 'awaiting_confirmation') {
-        const pulse = reducedMotion ? 0.5 : (Math.sin(elapsedSec * 2.2) + 1) / 2;
-        drawStaticBackdropRings(PALETTE.copper, 0.95);
-
-        ctx.strokeStyle = hexToRgba(PALETTE.copper, 0.35 + pulse * 0.45);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, innerRadius + 12 + pulse * 8, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = hexToRgba(PALETTE.copper, 0.16 + pulse * 0.2);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, innerRadius + 28 + pulse * 6, 0, Math.PI * 2);
-        ctx.stroke();
-
-        if (!reducedMotion) {
-          rafId = requestAnimationFrame(drawFrame);
-        }
-        return;
-      }
-
-      // ============================================================
-      // STATE 8: SUCCESS (Smooth sage-green confirmation ring)
-      // ============================================================
-      if (orbState === 'success') {
-        drawStaticBackdropRings(PALETTE.success, 1.05);
-        const settle = reducedMotion ? 1 : Math.min(1, elapsedSec * 1.8);
-        const ringR = innerRadius + 14 + settle * 8;
-
-        ctx.strokeStyle = hexToRgba(PALETTE.success, 0.85);
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = hexToRgba(PALETTE.success, 0.28);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, ringR + 14, 0, Math.PI * 2);
-        ctx.stroke();
-
-        if (!reducedMotion && settle < 1) {
-          rafId = requestAnimationFrame(drawFrame);
-        }
-        return;
-      }
-
-      // ============================================================
-      // STATE 9: ERROR OR CLARIFICATION (Restrained amber or red)
-      // ============================================================
-      if (orbState === 'error_or_clarification') {
-        const tone = errorSeverity === 'error' ? PALETTE.danger : PALETTE.warning;
-        drawStaticBackdropRings(tone, 0.9);
-        ctx.strokeStyle = hexToRgba(tone, 0.72);
-        ctx.lineWidth = 2;
+      if (orbState === 'interrupted') {
+        drawStaticBackdropRings(PALETTE.warning, 1.0);
+        ctx.strokeStyle = hexToRgba(PALETTE.warning, 0.85);
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(cx, cy, innerRadius + 14, 0, Math.PI * 2);
         ctx.stroke();
         return;
       }
 
-      // ============================================================
-      // WISPR FLOW DICTATION-READY STATE (Calm static geometry, no mic)
-      // ============================================================
-      if (orbState === 'wispr_ready') {
-        drawStaticBackdropRings(PALETTE.copper, 0.75);
-        ctx.strokeStyle = hexToRgba(PALETTE.copper, 0.55);
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([8, 8]);
+      if (orbState === 'awaiting_confirmation') {
+        const pulse = reducedMotion ? 0.5 : (Math.sin(elapsedSec * 2.2) + 1) / 2;
+        drawStaticBackdropRings(PALETTE.copper, 0.95);
+        ctx.strokeStyle = hexToRgba(PALETTE.copper, 0.35 + pulse * 0.45);
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, innerRadius + 15, 0, Math.PI * 2);
+        ctx.arc(cx, cy, innerRadius + 12 + pulse * 8, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.setLineDash([]);
+        if (!reducedMotion) rafId = requestAnimationFrame(drawFrame);
+        return;
       }
+
+      if (orbState === 'success') {
+        drawStaticBackdropRings(PALETTE.success, 1.05);
+        ctx.strokeStyle = hexToRgba(PALETTE.success, 0.85);
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerRadius + 20, 0, Math.PI * 2);
+        ctx.stroke();
+        return;
+      }
+
+      const tone = errorSeverity === 'error' ? PALETTE.danger : PALETTE.warning;
+      drawStaticBackdropRings(tone, 0.9);
+      ctx.strokeStyle = hexToRgba(tone, 0.72);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerRadius + 14, 0, Math.PI * 2);
+      ctx.stroke();
     };
 
     rafId = requestAnimationFrame(drawFrame);
-
     return () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-      }
+      if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, [analyser, compact, errorSeverity, orbState, reducedMotion]);
 
@@ -474,37 +371,24 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
   const headline = customHeadline || DEFAULT_HEADLINES[orbState];
 
   const orbButtonBorderClass = (() => {
-    if (isListening) return isClipping ? 'border-[#EF7777] bg-[#2C3630]' : 'border-[#DCA46B] bg-[#2C3630]';
-    if (orbState === 'speaking' || orbState === 'success') return 'border-[#79C6A3] bg-[#232B28]';
+    if (isListening) return isClipping ? 'border-[#EF7777] bg-[#212E28]' : 'border-[#DFA76E] bg-[#212E28]';
+    if (orbState === 'speaking' || orbState === 'success') return 'border-[#6BC69A] bg-[#1B2520]';
+    if (orbState === 'interrupted' || orbState === 'reconnecting') return 'border-[#E9B66C] bg-[#1B2520]';
     if (orbState === 'error_or_clarification') {
-      return errorSeverity === 'error'
-        ? 'border-[#EF7777] bg-[#232B28]'
-        : 'border-[#E8B96E] bg-[#232B28]';
+      return errorSeverity === 'error' ? 'border-[#EF7777] bg-[#1B2520]' : 'border-[#E9B66C] bg-[#1B2520]';
     }
-    if (orbState === 'processing' || orbState === 'requesting_permission' || orbState === 'awaiting_confirmation') {
-      return 'border-[#DCA46B]/85 bg-[#232B28]';
+    if (orbState === 'processing' || orbState === 'connecting' || orbState === 'requesting_permission') {
+      return 'border-[#DFA76E]/85 bg-[#1B2520]';
     }
-    if (orbState === 'wispr_ready') {
-      return 'border-[#DCA46B]/60 bg-[#1B2220]';
-    }
-    return 'border-[#35413A] hover:border-[#DCA46B] bg-[#232B28]';
-  })();
-
-  const orbActionLabel = (() => {
-    if (isListening) return 'Stop recording and process speech';
-    if (orbState === 'speaking') return 'Stop spoken playback';
-    if (orbState === 'wispr_ready') return 'Focus Wispr Flow dictation input';
-    if (orbState === 'processing') return 'Processing speech';
-    if (orbState === 'requesting_permission') return 'Connecting to microphone';
-    return 'Start voice capture';
+    return 'border-[#34443B] hover:border-[#DFA76E] bg-[#1B2520]';
   })();
 
   const handleOrbClick = () => {
-    if (orbState === 'speaking' && onStopSpeaking) {
-      onStopSpeaking();
+    if (orbState === 'speaking' && onInterrupt) {
+      onInterrupt();
       return;
     }
-    if (orbState === 'processing' || orbState === 'requesting_permission') {
+    if (orbState === 'connecting' || orbState === 'requesting_permission') {
       return;
     }
     onPrimaryAction();
@@ -512,35 +396,40 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
 
   return (
     <div className="flex flex-col items-center text-center select-none w-full">
-      {/* Visible Recording Indicator Strip when microphone is actively capturing */}
-      <div className="min-h-[24px] mb-1 flex items-center justify-center gap-2 text-xs font-mono-tech tabular-nums">
-        {isListening ? (
-          <span className="inline-flex items-center gap-2 text-[#DCA46B]">
-            <span
-              className="w-2 h-2 rounded-full bg-[#EF7777]"
-              aria-hidden="true"
-            />
-            <span>MIC ACTIVE</span>
-            <span aria-hidden="true" className="text-[#35413A]">|</span>
-            <span className="text-[#F5F2EA]">{formatDuration(durationMs)}</span>
-          </span>
-        ) : orbState === 'speaking' ? (
-          <span className="text-[#79C6A3]">AUDIO PLAYBACK · MIC SUSPENDED</span>
-        ) : orbState === 'processing' ? (
-          <span className="text-[#DCA46B]">ANALYZING · MIC INACTIVE</span>
-        ) : orbState === 'wispr_ready' ? (
-          <span className="text-[#A5B2AA]">WISPR FLOW DICTATION · BROWSER MIC OFF</span>
-        ) : orbState === 'success' ? (
-          <span className="text-[#79C6A3]">COMPLETED · MIC INACTIVE</span>
-        ) : (
-          <span className="text-[#A5B2AA]">MICROPHONE STANDBY</span>
-        )}
-      </div>
+      {!minimal && (
+        <div className="min-h-[22px] mb-1 flex items-center justify-center gap-2 text-xs tabular-nums">
+          {isListening ? (
+            <span className="inline-flex items-center gap-2 text-[#DFA76E]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#EF7777]" aria-hidden="true" />
+              <span>Listening</span>
+              <span aria-hidden="true" className="text-[#34443B]">·</span>
+              <span className="font-mono-tech text-[#F4F2ED]">{formatDuration(durationMs)}</span>
+            </span>
+          ) : orbState === 'speaking' ? (
+            <span className="text-[#6BC69A]">Speaking · Tap orb to interrupt</span>
+          ) : orbState === 'interrupted' ? (
+            <span className="text-[#E9B66C]">
+              Interrupted{interruptionLatencyMs !== null && interruptionLatencyMs !== undefined ? ` · ${interruptionLatencyMs} ms` : ''}
+            </span>
+          ) : orbState === 'processing' ? (
+            <span className="text-[#DFA76E]">Processing</span>
+          ) : orbState === 'connecting' || orbState === 'reconnecting' ? (
+            <span className="text-[#E9B66C]">{orbState === 'connecting' ? 'Connecting' : 'Reconnecting'}</span>
+          ) : orbState === 'error_or_clarification' ? (
+            <span className={errorSeverity === 'error' ? 'text-[#EF7777]' : 'text-[#E9B66C]'}>
+              {errorSeverity === 'error' ? 'Connection issue' : 'Attention required'}
+            </span>
+          ) : orbState === 'success' ? (
+            <span className="text-[#6BC69A]">Verified</span>
+          ) : (
+            <span className="text-[#A9B8B0]">Ready</span>
+          )}
+        </div>
+      )}
 
-      {/* Signature Living Voice Orb Canvas + Centered Interactive Trigger */}
       <div
         className={`relative flex items-center justify-center ${
-          compact ? 'w-[216px] h-[216px]' : 'w-[256px] h-[256px]'
+          compact ? 'w-[200px] h-[200px]' : 'w-[236px] h-[236px]'
         } max-w-full`}
       >
         <canvas
@@ -552,114 +441,96 @@ export const LivingVoiceOrb: React.FC<LivingVoiceOrbProps> = ({
         <button
           type="button"
           onClick={handleOrbClick}
-          disabled={orbState === 'requesting_permission' || orbState === 'processing'}
-          aria-label={orbActionLabel}
-          className={`relative z-10 flex flex-col items-center justify-center rounded-full border-2 transition-colors cursor-pointer disabled:cursor-wait shadow-[0_0_24px_rgba(21,26,25,0.65)] ${
-            compact ? 'w-[88px] h-[88px]' : 'w-[104px] h-[104px]'
+          disabled={orbState === 'connecting' || orbState === 'requesting_permission'}
+          aria-label={
+            orbState === 'speaking'
+              ? 'Interrupt assistant playback'
+              : isListening
+                ? 'Stop voice session'
+                : 'Start voice handover'
+          }
+          className={`relative z-10 flex flex-col items-center justify-center rounded-full border transition-colors cursor-pointer disabled:cursor-wait ${
+            compact ? 'w-[82px] h-[82px]' : 'w-[96px] h-[96px]'
           } ${orbButtonBorderClass}`}
         >
           {isListening ? (
             <>
-              <Square className="w-6 h-6 text-[#DCA46B] fill-[#DCA46B]" />
-              <span className="mt-1 text-[11px] font-medium text-[#F5F2EA]">Stop</span>
+              <Square className="w-5 h-5 text-[#DFA76E] fill-[#DFA76E]" />
+              <span className="mt-1 text-[11px] font-medium text-[#F4F2ED]">Stop</span>
             </>
           ) : orbState === 'speaking' ? (
             <>
-              <Volume2 className="w-7 h-7 text-[#79C6A3]" />
-              <span className="mt-1 text-[11px] font-medium text-[#79C6A3]">Mute</span>
+              <Volume2 className="w-6 h-6 text-[#6BC69A]" />
+              <span className="mt-1 text-[11px] font-medium text-[#6BC69A]">Interrupt</span>
             </>
+          ) : orbState === 'interrupted' ? (
+            <>
+              <Hand className="w-6 h-6 text-[#E9B66C]" />
+              <span className="mt-1 text-[10px] font-medium text-[#E9B66C]">Paused</span>
+            </>
+          ) : orbState === 'reconnecting' ? (
+            <RefreshCw className="w-6 h-6 text-[#E9B66C] animate-spin" />
           ) : orbState === 'success' ? (
-            <Check className="w-9 h-9 text-[#79C6A3]" strokeWidth={2.5} />
+            <Check className="w-8 h-8 text-[#6BC69A]" strokeWidth={2.25} />
           ) : orbState === 'error_or_clarification' ? (
             <AlertTriangle
-              className={`w-7 h-7 ${
-                errorSeverity === 'error' ? 'text-[#EF7777]' : 'text-[#E8B96E]'
-              }`}
+              className={`w-6 h-6 ${errorSeverity === 'error' ? 'text-[#EF7777]' : 'text-[#E9B66C]'}`}
             />
-          ) : orbState === 'wispr_ready' ? (
-            <>
-              <Keyboard className="w-7 h-7 text-[#DCA46B]" />
-              <span className="mt-1 text-[10px] font-medium text-[#A5B2AA]">Dictate</span>
-            </>
           ) : (
-            <>
-              <Mic
-                className={`w-8 h-8 ${
-                  orbState === 'processing' || orbState === 'requesting_permission'
-                    ? 'text-[#DCA46B]/80'
-                    : 'text-[#DCA46B]'
-                }`}
-              />
-              {orbState === 'awaiting_confirmation' && (
-                <span className="mt-0.5 text-[10px] font-medium text-[#DCA46B]">Confirm</span>
-              )}
-            </>
+            <Mic className="w-7 h-7 text-[#DFA76E]" />
           )}
         </button>
       </div>
 
-      {/* Primary State Text */}
-      <div className="mt-1 space-y-1.5 max-w-md px-2">
-        <p
-          className={`text-base sm:text-lg font-semibold tracking-tight ${
-            orbState === 'speaking' || orbState === 'success'
-              ? 'text-[#79C6A3]'
-              : orbState === 'error_or_clarification'
-                ? errorSeverity === 'error'
-                  ? 'text-[#EF7777]'
-                  : 'text-[#E8B96E]'
-                : 'text-[#F5F2EA]'
-          }`}
-        >
-          {headline}
-        </p>
-
-        {/* Live Transcript Display when supported */}
-        {isListening && liveTranscript && (
-          <p className="text-sm text-[#DCA46B] leading-snug break-words">
-            &ldquo;{liveTranscript}&rdquo;
+      {!minimal && (
+        <div className="mt-1 space-y-1 max-w-md px-2">
+          <p
+            className={`text-sm font-medium tracking-tight ${
+              orbState === 'speaking' || orbState === 'success'
+                ? 'text-[#6BC69A]'
+                : orbState === 'interrupted' || orbState === 'reconnecting'
+                  ? 'text-[#E9B66C]'
+                  : orbState === 'error_or_clarification'
+                    ? errorSeverity === 'error'
+                      ? 'text-[#EF7777]'
+                      : 'text-[#E9B66C]'
+                    : 'text-[#F4F2ED]'
+            }`}
+          >
+            {headline}
           </p>
-        )}
 
-        {/* Secondary Contextual Prompt */}
-        {secondaryPrompt && (
-          <p className="text-xs text-[#A5B2AA] leading-relaxed">
-            {secondaryPrompt}
-          </p>
-        )}
+          {liveTranscript && (isListening || orbState === 'processing') && (
+            <p className="text-xs text-[#DFA76E] leading-snug break-words">&ldquo;{liveTranscript}&rdquo;</p>
+          )}
 
-        {/* Honest disclosure during AI speaking */}
-        {orbState === 'speaking' && (
-          <p className="text-[11px] text-[#A5B2AA]/80">
-            Decorative speaking indicator — browser speech synthesis does not expose live playback audio samples.
-          </p>
-        )}
+          {secondaryPrompt && <p className="text-xs text-[#A9B8B0] leading-relaxed">{secondaryPrompt}</p>}
 
-        {/* Restrained Retry & Fallback Controls on Error/Clarification */}
-        {orbState === 'error_or_clarification' && (onRetry || onFallbackAction) && (
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
-            {onRetry && (
-              <button
-                type="button"
-                onClick={onRetry}
-                className="min-h-[44px] px-4 py-2 rounded-lg bg-[#DCA46B] text-[#151A19] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Try Again</span>
-              </button>
-            )}
-            {onFallbackAction && (
-              <button
-                type="button"
-                onClick={onFallbackAction}
-                className="min-h-[44px] px-4 py-2 rounded-lg border border-[#35413A] bg-[#19201E] text-xs font-medium text-[#F5F2EA] hover:border-[#DCA46B] cursor-pointer"
-              >
-                {fallbackActionLabel || 'Use Wispr Flow / Manual Input'}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+          {orbState === 'error_or_clarification' && (onRetry || onFallbackAction) && (
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#DFA76E] hover:bg-[#E7B683] text-[#101715] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Try again</span>
+                </button>
+              )}
+              {onFallbackAction && (
+                <button
+                  type="button"
+                  onClick={onFallbackAction}
+                  className="min-h-[40px] px-4 py-2 rounded-xl border border-[#34443B] bg-[#1B2520] text-xs font-medium text-[#F4F2ED] hover:border-[#DFA76E] cursor-pointer"
+                >
+                  {fallbackActionLabel || 'Type instead'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

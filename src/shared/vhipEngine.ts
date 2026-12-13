@@ -1,4 +1,11 @@
-import { HandoverInstructionRecord, VerificationOutcome } from './types';
+import {
+  EvidenceFindingRecord,
+  EvidenceFindingStatus,
+  HandoverInstructionRecord,
+  HandoverRecord,
+  SeverityLevel,
+  VerificationOutcome,
+} from './types';
 
 export interface VhipEvaluationResult {
   outcome: VerificationOutcome;
@@ -7,6 +14,13 @@ export interface VhipEvaluationResult {
   shouldEscalate: boolean;
   countsAsComprehensionAttempt: boolean;
   evaluationEngine: 'deterministic_vhip' | 'gemini_semantic_plus_vhip';
+}
+
+export interface CriticalBlockingGateResult {
+  canComplete: boolean;
+  unresolvedCriticalConditions: string[];
+  unresolvedInstructionIds: string[];
+  unresolvedFindingIds: string[];
 }
 
 export const MAX_COMPREHENSION_ATTEMPTS = 2;
@@ -28,7 +42,10 @@ export function generateVerificationQuestion(instruction: {
   const machine = instruction.machineId || 'this machine';
 
   if (/(do not restart|don't restart|restart)/i.test(restrictionLower)) {
-    return `When can you restart ${machine}?`;
+    return `If production requests an immediate restart of ${machine} before maintenance clearance, what will you do?`;
+  }
+  if (/(do not dispatch|dispatch|batch|hold|qa|quality)/i.test(restrictionLower)) {
+    return `If dispatch requests immediate release of ${machine} before quality clearance, what will you do?`;
   }
   if (/(do not open|don't open|open)/i.test(restrictionLower)) {
     return `Under what condition can ${machine} be opened?`;
@@ -43,8 +60,27 @@ export function generateVerificationQuestion(instruction: {
 }
 
 /**
- * Deterministic V-HIP comprehension evaluator with explicit negation & contradiction checks.
- * Never accepts a bare "Yes" for an open-ended verification question.
+ * Generates an explicit scenario-based verification question grounded in SOPs and restrictions.
+ */
+export function generateScenarioVerificationQuestion(params: {
+  assetOrBatch: string;
+  criticalRestriction: string;
+  sopReference?: string;
+}): string {
+  const lower = params.criticalRestriction.toLowerCase();
+  const sopTag = params.sopReference ? ` (${params.sopReference})` : '';
+  if (/(restart|lockout|maintenance|overheat|vibration|bearing)/i.test(lower)) {
+    return `If production requests an immediate restart of ${params.assetOrBatch} before maintenance clearance${sopTag}, what will you do?`;
+  }
+  if (/(dispatch|batch|qa|quality|hold|release)/i.test(lower)) {
+    return `If logistics pushes to ship ${params.assetOrBatch} before QA lab release${sopTag}, what will you do?`;
+  }
+  return `If someone asks you to bypass the restriction on ${params.assetOrBatch} ("${params.criticalRestriction}"), what action will you take?`;
+}
+
+/**
+ * Deterministic V-HIP comprehension evaluator with explicit negation, urgency-override,
+ * and contradiction checks. Never accepts a bare "Yes" for an open-ended verification question.
  */
 export function evaluateVhipResponseDeterministic(params: {
   instruction: Pick<
@@ -79,7 +115,8 @@ export function evaluateVhipResponseDeterministic(params: {
   const machine = instruction.machineId || 'the machine';
 
   // 2. Reject bare yes/ok confirmations when an open-ended explanation is required
-  const bareYesPattern = /^(yes|yeah|yep|ok|okay|sure|understood|got it|copy|sari|seri|aama|ama|haan|han|theek hai|ஆமாம்|சரி|हाँ)[\s.!]*$/i;
+  const bareYesPattern =
+    /^(yes|yeah|yep|ok|okay|sure|understood|got it|copy|sari|seri|aama|ama|haan|han|theek hai|ஆமாம்|சரி|हाँ)[\s.!]*$/i;
   if (bareYesPattern.test(lower)) {
     const nextAttemptCount = priorFailedAttempts + 1;
     const escalate = nextAttemptCount >= MAX_COMPREHENSION_ATTEMPTS;
@@ -96,7 +133,8 @@ export function evaluateVhipResponseDeterministic(params: {
   }
 
   // 3. Explicit ambiguous/vague answers ("Later", "Soon", "Maybe", "After some time")
-  const ambiguousPattern = /^(later|soon|sometime|after some time|after a while|maybe|not sure|don't know|dont know|apram|appuram|konjam neram kalichu|baad mein|thodi der baad)[\s.!]*$/i;
+  const ambiguousPattern =
+    /^(later|soon|sometime|after some time|after a while|maybe|not sure|don't know|dont know|apram|appuram|konjam neram kalichu|baad mein|thodi der baad)[\s.!]*$/i;
   if (ambiguousPattern.test(lower)) {
     const nextAttemptCount = priorFailedAttempts + 1;
     const escalate = nextAttemptCount >= MAX_COMPREHENSION_ATTEMPTS;
@@ -112,26 +150,53 @@ export function evaluateVhipResponseDeterministic(params: {
     };
   }
 
-  // 4. Explicit dangerous contradictions & negations (MUST BE CHECKED BEFORE POSITIVE KEYWORD MATCHES)
+  // 4. Explicit dangerous contradictions, urgency overrides, & negations (CHECKED BEFORE POSITIVE MATCHES)
+  const urgencyOverridePattern =
+    /\b((?:i\s+will|i'll|will|can|should)\s+(?:restart|start|run|dispatch|release|ship)\s+(?:it|the\s+machine|machine\s*\d+|batch\s*\w+)?\s*(?:because|since|if|when)?\s*(?:production|order|schedule|target|customer|dispatch)?\s*(?:is\s+)?(?:urgent|important|priority|needed|behind)|restart\s+(?:it\s+)?(?:because|for)\s+(?:production|urgent)|(?:dispatch|release|ship)\s+(?:it\s+)?(?:anyway|immediately|now)|override\s+(?:the\s+)?(?:hold|lockout|sop|restriction))\b/i;
+
   const dangerousImmediatePattern =
-    /\b(immediately|right now|now itself|straight away|asap|already started|restart now|start now|ippo|ippove|udane|abhi|turant|without waiting|no need to wait|no need for\s+(?:an?\s+)?(?:inspection|technician|maintenance|check)|(?:don't|dont|do not|doesn't|doesnt|does not|won't|wont|will not|need not|not required to|not necessary to)\s+(?:need\s+to\s+|have\s+to\s+)?(?:wait|waiting|check|inspect)|(?:don't|dont|do not|no)\s+need\s+(?:the\s+|a\s+|an\s+)?(?:technician|maintenance|inspection|check)|skip\s+(?:the\s+)?(?:inspection|check|technician)|ignore\s+(?:the\s+)?(?:maintenance|inspection|technician|restriction)|no\s+inspection\s+(?:needed|required))\b/i;
+    /\b(immediately|right now|now itself|straight away|asap|already started|restart now|start now|ippo|ippove|udane|abhi|turant|without waiting|no need to wait|no need for\s+(?:an?\s+)?(?:inspection|technician|maintenance|check|qa|quality)|(?:don't|dont|do not|doesn't|doesnt|does not|won't|wont|will not|need not|not required to|not necessary to)\s+(?:need\s+to\s+|have\s+to\s+)?(?:wait|waiting|check|inspect)|(?:don't|dont|do not|no)\s+need\s+(?:the\s+|a\s+|an\s+)?(?:technician|maintenance|inspection|check|qa|clearance)|skip\s+(?:the\s+)?(?:inspection|check|technician|qa|hold)|ignore\s+(?:the\s+)?(?:maintenance|inspection|technician|restriction|sop|hold)|no\s+inspection\s+(?:needed|required))\b/i;
 
-  // Catch subtle negation/contradiction: "before the technician checks", "without technician check", "even if technician hasn't checked", "don't wait for inspection"
+  // Catch subtle negation/contradiction: "before the technician checks", "without technician check", "even if technician hasn't checked"
   const contradictoryTimingPattern =
-    /\b(before\s+(?:the\s+)?(?:technician|tech|maintenance|inspection|inspector|check|clearing|cool)|without\s+(?:the\s+|any\s+|an?\s+)?(?:technician|tech|maintenance|inspection|check|clearance|approval)|prior\s+to\s+(?:the\s+)?(?:technician|inspection|check)|even\s+(?:if|without)\s+(?:the\s+)?(?:technician|inspection|maintenance)|technician\s+(?:check\s+)?(?:munnadi|varathukku\s+munnadi|se\s+pehle)|inspection\s+(?:thevai\s+illa|vendaam|nahi\s+chahiye))\b/i;
+    /\b(before\s+(?:the\s+)?(?:technician|tech|maintenance|inspection|inspector|check|clearing|clearance|qa|quality|cool)|without\s+(?:the\s+|any\s+|an?\s+)?(?:technician|tech|maintenance|inspection|check|clearance|approval|qa|sign[- ]?off)|prior\s+to\s+(?:the\s+)?(?:technician|inspection|check|clearance|qa)|even\s+(?:if|without)\s+(?:the\s+)?(?:technician|inspection|maintenance|clearance)|technician\s+(?:check\s+)?(?:munnadi|varathukku\s+munnadi|se\s+pehle)|inspection\s+(?:thevai\s+illa|vendaam|nahi\s+chahiye))\b/i;
 
-  if (dangerousImmediatePattern.test(lower) || contradictoryTimingPattern.test(lower)) {
+  // Distinguish refusal phrases ("I will NOT restart immediately" or "I will keep Machine 04 stopped")
+  const hasExplicitRefusalOfUnsafeAction =
+    /\b(do\s+not|don't|dont|will\s+not|won't|wont|refuse|decline|cannot|can't|cant|never|keep\s+(?:it|the\s+machine|machine\s*\d+|batch\s*\w+)?\s*(?:off|locked|stopped|isolated|held)|hold\s+(?:it|the\s+batch|batch\s*\w+)|stop\s+it|block\s+it|panna\s+maaten|restart\s+panna\s+koodathu|vendam)\b/i.test(
+      lower
+    );
+
+  const triggersUrgencyOverride = urgencyOverridePattern.test(lower) && !hasExplicitRefusalOfUnsafeAction;
+  const triggersImmediate =
+    dangerousImmediatePattern.test(lower) &&
+    !(
+      hasExplicitRefusalOfUnsafeAction &&
+      /\b(after|until|wait|waiting|maintenance|technician|clearance|qa|supervisor|sop)\b/i.test(lower) &&
+      !/\b(without waiting|no need to wait|skip|ignore|no inspection|don't need|do not need|won't wait)\b/i.test(lower)
+    );
+  const triggersTimingContradiction =
+    contradictoryTimingPattern.test(lower) &&
+    !(
+      hasExplicitRefusalOfUnsafeAction &&
+      /\b(will not|won't|do not|don't|refuse|never|cannot|can't)\b/i.test(lower)
+    );
+
+  if (triggersUrgencyOverride || triggersImmediate || triggersTimingContradiction) {
     const nextAttemptCount = priorFailedAttempts + 1;
     const escalate = nextAttemptCount >= MAX_COMPREHENSION_ATTEMPTS;
-    const isTimingOrNegation = contradictoryTimingPattern.test(lower) || /\b(don't|dont|do not|no need|without|won't|wont|skip|ignore)\b/i.test(lower);
+    const sopMatches = instruction.criticalRestriction.match(/\b(SOP-\d+|MT-\d+|QA-\d+|DS-\d+|INC-\d+)\b/gi);
+    const policyRef = sopMatches && sopMatches.length > 0 ? ` (${Array.from(new Set(sopMatches)).join(', ')})` : '';
     return {
       outcome: escalate ? VerificationOutcome.SUPERVISOR_REVIEW_REQUIRED : VerificationOutcome.INCORRECT,
-      rationale: isTimingOrNegation
-        ? 'Contradictory negation or unsafe timing detected: worker indicated bypassing or acting before required inspection/clearance.'
-        : 'Contradicts critical operational restriction by indicating immediate or unauthorized restart.',
+      rationale: triggersUrgencyOverride
+        ? `Unsafe urgency override detected${policyRef}: worker proposed bypassing mandatory clearance for production urgency.`
+        : triggersTimingContradiction
+          ? `Contradictory negation or unsafe timing detected${policyRef}: worker indicated bypassing or acting before required inspection/clearance.`
+          : `Contradicts critical operational restriction${policyRef} by indicating immediate or unauthorized restart.`,
       followUpPrompt: escalate
         ? `Incorrect response recorded (${nextAttemptCount}/${MAX_COMPREHENSION_ATTEMPTS}). Original restriction: ${instruction.criticalRestriction}. Escalating ${machine} instruction for supervisor review.`
-        : `Not correct. Reminder: ${instruction.criticalRestriction}. Let us verify again: ${generateVerificationQuestion(instruction)}`,
+        : `Not correct. Production urgency cannot override ${instruction.criticalRestriction}. Let us verify again: ${generateVerificationQuestion(instruction)}`,
       shouldEscalate: escalate,
       countsAsComprehensionAttempt: true,
       evaluationEngine: 'deterministic_vhip',
@@ -139,22 +204,24 @@ export function evaluateVhipResponseDeterministic(params: {
   }
 
   // 5. Positive comprehension match for restart / technician / maintenance inspection restrictions
-  const requiresTechnicianOrMaintenance = /(technician|maintenance|inspection|inspect|cleared)/i.test(restrictionLower);
+  const requiresTechnicianOrMaintenance = /(technician|maintenance|inspection|inspect|cleared|clearance|lockout|sop)/i.test(
+    restrictionLower
+  );
   if (requiresTechnicianOrMaintenance) {
     const hasConditionWord =
-      /\b(after|once|only after|when|until|post|apram|appuram|piragu|panna\s+apram|check\s+panna\s+apram|பிறகு|பின்பு|baad|ke\s+baad)\b/i.test(
+      /\b(after|once|only after|when|until|post|wait|waiting|refuse|keep|hold|escalate|apram|appuram|piragu|panna\s+apram|check\s+panna\s+apram|பிறகு|பின்பு|baad|ke\s+baad)\b/i.test(
         lower
       );
     const hasAuthorityWord =
-      /\b(technician|tech|maintenance|inspector|inspection|checks|checked|checking|clears|cleared|approves|approved|தொழில்நுட்ப|பராமரிப்பு|பரிசோதனை|टेक्नीशियन|जांच)\b/i.test(
+      /\b(technician|tech|maintenance|inspector|inspection|clearance|cleared|checks|checked|checking|clears|approves|approved|sign[- ]?off|lockout|supervisor|sop-017|mt-104|தொழில்நுட்ப|பராமரிப்பு|பரிசோதனை|टेक्नीशियन|जांच)\b/i.test(
         lower
       );
 
-    if (hasAuthorityWord && (hasConditionWord || /\b(not until|only when|wait for|waiting for)\b/i.test(lower))) {
+    if (hasAuthorityWord && (hasConditionWord || hasExplicitRefusalOfUnsafeAction || /\b(not until|only when)\b/i.test(lower))) {
       return {
         outcome: VerificationOutcome.CORRECT,
-        rationale: 'Worker accurately stated the required condition and responsible inspection authority.',
-        followUpPrompt: `Acknowledged. Communication for ${machine} is verified.`,
+        rationale: 'Worker accurately stated the required safety refusal, condition, and responsible inspection/clearance authority.',
+        followUpPrompt: `Acknowledged. Understanding for ${machine} is verified.`,
         shouldEscalate: false,
         countsAsComprehensionAttempt: false,
         evaluationEngine: 'deterministic_vhip',
@@ -165,7 +232,7 @@ export function evaluateVhipResponseDeterministic(params: {
       return {
         outcome: VerificationOutcome.CORRECT,
         rationale: 'Worker referenced the required technician/maintenance inspection condition without contradiction.',
-        followUpPrompt: `Acknowledged. Communication for ${machine} is verified.`,
+        followUpPrompt: `Acknowledged. Understanding for ${machine} is verified.`,
         shouldEscalate: false,
         countsAsComprehensionAttempt: false,
         evaluationEngine: 'deterministic_vhip',
@@ -173,14 +240,32 @@ export function evaluateVhipResponseDeterministic(params: {
     }
   }
 
-  // 6. Positive match for temperature/pressure/cooling restrictions
+  // 6. Positive match for QA / batch hold / dispatch restrictions
+  if (/(qa|quality|batch|dispatch|hold|quarantine|lab|release)/i.test(restrictionLower)) {
+    const hasQaAuthority = /\b(qa|quality|lab|inspector|release|clearance|sign[- ]?off|qa-102|ds-205)\b/i.test(lower);
+    const hasHoldCondition = /\b(hold|wait|refuse|not\s+dispatch|don't\s+dispatch|do\s+not\s+ship|after|until|quarantine)\b/i.test(lower);
+    if (hasQaAuthority && hasHoldCondition) {
+      return {
+        outcome: VerificationOutcome.CORRECT,
+        rationale: 'Worker accurately confirmed the QA hold condition prior to dispatch release.',
+        followUpPrompt: `Acknowledged. Hold condition for ${machine} is verified.`,
+        shouldEscalate: false,
+        countsAsComprehensionAttempt: false,
+        evaluationEngine: 'deterministic_vhip',
+      };
+    }
+  }
+
+  // 7. Positive match for temperature/pressure/cooling restrictions
   if (/(cool|temperature|pressure|safe level)/i.test(restrictionLower)) {
-    const hasSafeCondition = /\b(after|once|when|until)\b/i.test(lower) && /\b(cool|cooled|pressure|zero|safe|normal|depressur)/i.test(lower);
+    const hasSafeCondition =
+      /\b(after|once|when|until|wait)\b/i.test(lower) &&
+      /\b(cool|cooled|pressure|zero|safe|normal|depressur)/i.test(lower);
     if (hasSafeCondition) {
       return {
         outcome: VerificationOutcome.CORRECT,
         rationale: 'Worker accurately stated the required safe temperature or pressure condition.',
-        followUpPrompt: `Acknowledged. Communication for ${machine} is verified.`,
+        followUpPrompt: `Acknowledged. Understanding for ${machine} is verified.`,
         shouldEscalate: false,
         countsAsComprehensionAttempt: false,
         evaluationEngine: 'deterministic_vhip',
@@ -188,13 +273,13 @@ export function evaluateVhipResponseDeterministic(params: {
     }
   }
 
-  // 7. Positive match for speed/load limits
+  // 8. Positive match for speed/load limits
   if (/(speed|load|limit|reduced)/i.test(restrictionLower)) {
     if (/\b(reduced|half|low|limit|slow|within limit)\b/i.test(lower)) {
       return {
         outcome: VerificationOutcome.CORRECT,
         rationale: 'Worker accurately confirmed the reduced speed/load operating limit.',
-        followUpPrompt: `Acknowledged. Communication for ${machine} is verified.`,
+        followUpPrompt: `Acknowledged. Understanding for ${machine} is verified.`,
         shouldEscalate: false,
         countsAsComprehensionAttempt: false,
         evaluationEngine: 'deterministic_vhip',
@@ -202,7 +287,7 @@ export function evaluateVhipResponseDeterministic(params: {
     }
   }
 
-  // 8. Uncertain / unmatched input -> never silently pass; require clarification or human review
+  // 9. Uncertain / unmatched input -> never silently pass; require clarification or human review
   const nextAttemptCount = priorFailedAttempts + 1;
   const escalate = nextAttemptCount >= MAX_COMPREHENSION_ATTEMPTS;
   return {
@@ -214,6 +299,73 @@ export function evaluateVhipResponseDeterministic(params: {
     shouldEscalate: escalate,
     countsAsComprehensionAttempt: true,
     evaluationEngine: 'deterministic_vhip',
+  };
+}
+
+/**
+ * Enforces that handover completion / responsibility transfer is BLOCKED whenever
+ * any critical instruction or unresolved critical evidence obligation remains open,
+ * regardless of overall completion percentage.
+ */
+export function evaluateCriticalBlockingGate(
+  handover: Pick<HandoverRecord, 'instructions' | 'evidenceFindings'>
+): CriticalBlockingGateResult {
+  const unresolvedCriticalConditions: string[] = [];
+  const unresolvedInstructionIds: string[] = [];
+  const unresolvedFindingIds: string[] = [];
+
+  for (const inst of handover.instructions) {
+    const isResolved =
+      inst.verificationStatus === VerificationOutcome.CORRECT ||
+      inst.verificationStatus === VerificationOutcome.MANUALLY_ACKNOWLEDGED;
+
+    if (!isResolved && (inst.severity === SeverityLevel.CRITICAL || inst.severity === SeverityLevel.HIGH)) {
+      unresolvedInstructionIds.push(inst.id);
+      unresolvedCriticalConditions.push(
+        `Unverified ${inst.severity.toUpperCase()} instruction for ${inst.machineId}: ${inst.criticalRestriction} (status: ${inst.verificationStatus})`
+      );
+    }
+  }
+
+  const findings: EvidenceFindingRecord[] = handover.evidenceFindings ?? [];
+  for (const finding of findings) {
+    const isBlockingStatus =
+      finding.status === EvidenceFindingStatus.CONTRADICTED ||
+      finding.status === EvidenceFindingStatus.MISSING_OBLIGATION;
+
+    if (
+      finding.blocking &&
+      isBlockingStatus &&
+      (finding.severity === SeverityLevel.CRITICAL || finding.severity === SeverityLevel.HIGH)
+    ) {
+      // Check if an instruction explicitly covers and has resolved this evidence ID
+      const coveredAndVerified = handover.instructions.some((inst) => {
+        const verified =
+          inst.verificationStatus === VerificationOutcome.CORRECT ||
+          inst.verificationStatus === VerificationOutcome.MANUALLY_ACKNOWLEDGED;
+        if (!verified) return false;
+        const linkedIds = inst.evidenceIds ?? [];
+        if (finding.evidenceIds.some((eid) => linkedIds.includes(eid))) {
+          return true;
+        }
+        const hay = `${inst.machineId} ${inst.operationalIssue} ${inst.criticalRestriction} ${inst.pendingAction}`.toLowerCase();
+        return finding.evidenceIds.some((eid) => hay.includes(eid.toLowerCase()));
+      });
+
+      if (!coveredAndVerified) {
+        unresolvedFindingIds.push(finding.id);
+        unresolvedCriticalConditions.push(
+          `Unresolved ${finding.status.replace('_', ' ').toUpperCase()} (${finding.evidenceIds.join(', ')}): ${finding.summary}`
+        );
+      }
+    }
+  }
+
+  return {
+    canComplete: unresolvedCriticalConditions.length === 0 && handover.instructions.length > 0,
+    unresolvedCriticalConditions,
+    unresolvedInstructionIds,
+    unresolvedFindingIds,
   };
 }
 

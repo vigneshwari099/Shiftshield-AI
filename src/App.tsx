@@ -1,251 +1,427 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  DemoWorker,
-  ExtractedInstructionDraft,
+  AuthSessionUser,
+  EvidenceFindingRecord,
   HandoverRecord,
   HealthResponse,
   NavSectionId,
   NoiseShieldSettings,
-  OperatingMode,
-  SpeechProviderId,
+  normalizeUserRole,
+  ShiftRecord,
+  SupervisorSummary,
   SupportedLanguage,
+  ToolExecutionRecord,
   UserRole,
+  WorkspaceMode,
 } from './shared/types';
-import { isBrowserSpeechRecognitionSupported } from './speech/speechProviders';
-import { apiClient } from './services/apiClient';
 import { LayoutShell } from './components/LayoutShell';
-import { IntelligencePanel } from './components/IntelligencePanel';
-import { VoiceWorkspacePage } from './pages/VoiceWorkspacePage';
-import { IncomingShiftPage } from './pages/IncomingShiftPage';
-import { IntegrityReviewPage } from './pages/IntegrityReviewPage';
+import { EvidenceDrawer } from './components/EvidenceDrawer';
+import { LoginPage } from './pages/LoginPage';
+import { HomePage } from './pages/HomePage';
+import { HandoverPage } from './pages/HandoverPage';
+import { ReviewPage } from './pages/ReviewPage';
 import { HandoverHistoryPage } from './pages/HandoverHistoryPage';
-import { SupervisorPage } from './pages/SupervisorPage';
-import { DiagnosticsPage } from './pages/DiagnosticsPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { HowItWorksPage } from './pages/HowItWorksPage';
+import { EnterpriseKnowledgePage } from './pages/EnterpriseKnowledgePage';
+import { AnalyticsRoiPage } from './pages/AnalyticsRoiPage';
+import { MyShiftPage } from './pages/MyShiftPage';
+import { EmployeeManagementPage } from './pages/EmployeeManagementPage';
+import { ShiftManagementPage } from './pages/ShiftManagementPage';
+import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+import {
+  createDemoSessionApi,
+  fetchAuthStatus,
+  fetchHandoverById,
+  fetchHandovers,
+  fetchHealth,
+  fetchMyShifts,
+  fetchSupervisorSummary,
+  fetchToolExecutions,
+  logoutApi,
+  resetDemoWorkspaceApi,
+  setAuthToken,
+  startDemoScenarioApi,
+} from './services/apiClient';
 
-const FALLBACK_WORKERS: DemoWorker[] = [
-  {
-    id: 'worker-out-01',
-    name: 'Murugan K.',
-    role: UserRole.OUTGOING_WORKER,
-    badgeCode: 'OP-1042',
-    shiftLabel: 'Shift A (06:00 - 14:00)',
-    facilityArea: 'Spinning Floor — Bay B',
-  },
-  {
-    id: 'worker-in-01',
-    name: 'Priya S.',
-    role: UserRole.INCOMING_WORKER,
-    badgeCode: 'OP-2087',
-    shiftLabel: 'Shift B (14:00 - 22:00)',
-    facilityArea: 'Spinning Floor — Bay B',
-  },
-  {
-    id: 'worker-sup-01',
-    name: 'Rajeshwari N.',
-    role: UserRole.SUPERVISOR,
-    badgeCode: 'SUP-019',
-    shiftLabel: 'Floor Operations Lead',
-    facilityArea: 'Plant Unit 2 — Coimbatore',
-  },
-];
+export function App() {
+  const [authLoading, setAuthLoading] = useState(true);
+  const [adminSetupRequired, setAdminSetupRequired] = useState(false);
+  const [authSession, setAuthSession] = useState<AuthSessionUser | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [assignedShifts, setAssignedShifts] = useState<ShiftRecord[]>([]);
 
-export default function App() {
-  const [activeSection, setActiveSection] = useState<NavSectionId>('voice_workspace');
-  const [activeRole, setActiveRole] = useState<UserRole>(UserRole.OUTGOING_WORKER);
-  const [workers, setWorkers] = useState<DemoWorker[]>(FALLBACK_WORKERS);
-  const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.TANGLISH);
-  const [speechProvider, setSpeechProvider] = useState<SpeechProviderId>(() =>
-    isBrowserSpeechRecognitionSupported() ? SpeechProviderId.BROWSER : SpeechProviderId.WISPR_FLOW
-  );
-  const [operatingMode, setOperatingMode] = useState<OperatingMode>(OperatingMode.KEY_FREE);
+  const [activeSection, setActiveSection] = useState<NavSectionId>('home');
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [noiseShieldSettings, setNoiseShieldSettings] = useState<NoiseShieldSettings>({
-    noiseSuppression: true,
+
+  const [language, setLanguage] = useState<SupportedLanguage>(SupportedLanguage.ENGLISH);
+  const [noiseShield, setNoiseShield] = useState<NoiseShieldSettings>({
     echoCancellation: true,
+    noiseSuppression: true,
     autoGainControl: true,
-    dspVoiceBandFilter: true,
-    autoSpeakResponses: true,
-    continuousConversation: false,
-    speechRate: 0.96,
-    consentTemporaryAudioPlayback: false,
   });
 
-  // Shared draft & active handover context for the Right Intelligence Panel
-  const [activeDraft, setActiveDraft] = useState<ExtractedInstructionDraft | null>(null);
-  const [confirmedDrafts, setConfirmedDrafts] = useState<ExtractedInstructionDraft[]>([]);
-  const [selectedHandover, setSelectedHandover] = useState<HandoverRecord | null>(null);
+  const [handovers, setHandovers] = useState<HandoverRecord[]>([]);
+  const [activeHandover, setActiveHandover] = useState<HandoverRecord | null>(null);
+  const [, setFindings] = useState<EvidenceFindingRecord[]>([]);
+  const [toolExecutions, setToolExecutions] = useState<ToolExecutionRecord[]>([]);
+  const [supervisorSummary, setSupervisorSummary] = useState<SupervisorSummary | null>(null);
 
-  const refreshHealth = useCallback(async () => {
-    try {
-      const h = await apiClient.getHealth();
-      setHealth(h);
-      setOperatingMode((prev) => {
-        if (prev === OperatingMode.SAMPLE_DEMO) return prev;
-        return h.aiProvider.configured ? OperatingMode.AI_ENHANCED : OperatingMode.KEY_FREE;
-      });
-    } catch {
-      setHealth(null);
-    }
+  const [demoBusy, setDemoBusy] = useState(false);
+
+  const [evidenceDrawer, setEvidenceDrawer] = useState<{
+    open: boolean;
+    ids: string[];
+    title?: string;
+  }>({ open: false, ids: [] });
+
+  const workspaceMode: WorkspaceMode = authSession?.isDemo ? 'demo' : 'live';
+  const canonicalRole = authSession ? normalizeUserRole(authSession.role) : UserRole.EMPLOYEE;
+
+  const refreshData = useCallback(
+    async (
+      preferredHandoverId?: string,
+      sessionOverride?: AuthSessionUser | null
+    ) => {
+      const activeUser = sessionOverride ?? authSession;
+      if (!activeUser) return;
+      const effectiveMode: WorkspaceMode = activeUser.isDemo ? 'demo' : 'live';
+      const userRole = normalizeUserRole(activeUser.role);
+
+      const requests: [
+        Promise<HealthResponse>,
+        Promise<{ handovers: HandoverRecord[] }>,
+        Promise<SupervisorSummary>,
+        Promise<{ shifts: ShiftRecord[] }>,
+        Promise<{ executions: ToolExecutionRecord[] }> | null,
+      ] = [
+        fetchHealth(),
+        fetchHandovers({ workspace: effectiveMode }),
+        fetchSupervisorSummary(effectiveMode),
+        fetchMyShifts(),
+        userRole === UserRole.ADMIN ? fetchToolExecutions(40) : null,
+      ];
+
+      const [hRes, listRes, sumRes, shiftsRes, execRes] = await Promise.allSettled([
+        requests[0],
+        requests[1],
+        requests[2],
+        requests[3],
+        requests[4] ?? Promise.resolve({ executions: [] as ToolExecutionRecord[] }),
+      ]);
+
+      if (hRes.status === 'fulfilled') setHealth(hRes.value);
+      if (sumRes.status === 'fulfilled') setSupervisorSummary(sumRes.value);
+      if (shiftsRes.status === 'fulfilled') setAssignedShifts(shiftsRes.value.shifts);
+      if (execRes.status === 'fulfilled') setToolExecutions(execRes.value.executions);
+
+      if (listRes.status === 'fulfilled') {
+        const list = listRes.value.handovers;
+        setHandovers(list);
+        const matchesPreferred = preferredHandoverId
+          ? list.find((h) => h.id === preferredHandoverId)
+          : undefined;
+        const targetId = matchesPreferred?.id ?? list[0]?.id;
+        if (targetId) {
+          try {
+            const detail = await fetchHandoverById(targetId);
+            setActiveHandover(detail.handover);
+            setFindings(detail.handover.evidenceFindings ?? []);
+          } catch {
+            setActiveHandover(null);
+            setFindings([]);
+          }
+        } else {
+          setActiveHandover(null);
+          setFindings([]);
+        }
+      }
+    },
+    [authSession]
+  );
+
+  // Check existing server-validated HttpOnly session on boot
+  useEffect(() => {
+    void (async () => {
+      try {
+        const status = await fetchAuthStatus();
+        setAdminSetupRequired(status.adminSetupRequired);
+        if (status.authenticated && status.session) {
+          setAuthSession(status.session);
+          setAssignedShifts(status.assignedShifts ?? []);
+          await refreshData(undefined, status.session);
+        }
+      } catch {
+        // Show login screen on transient error
+      } finally {
+        setAuthLoading(false);
+      }
+    })();
   }, []);
 
-  useEffect(() => {
-    void refreshHealth();
-    void apiClient
-      .getWorkers()
-      .then((res) => {
-        if (res.workers.length > 0) setWorkers(res.workers);
-      })
-      .catch(() => {
-        // Keep fallback demo identities if backend is restarting
-      });
-  }, [refreshHealth]);
+  const handleAuthenticated = async (payload: {
+    token: string;
+    session: AuthSessionUser;
+    assignedShifts: ShiftRecord[];
+    initialHandoverId?: string;
+  }) => {
+    setAuthToken(payload.token);
+    setSessionToken(payload.token);
+    setAuthSession(payload.session);
+    setAssignedShifts(payload.assignedShifts);
+    setAdminSetupRequired(false);
+    setActiveSection('home');
+    await refreshData(payload.initialHandoverId, payload.session);
+  };
 
-  const activeWorker =
-    workers.find((w) => w.role === activeRole) ?? FALLBACK_WORKERS[0];
-
-  const handleRoleSwitch = (nextRole: UserRole) => {
-    setActiveRole(nextRole);
-    // Navigate naturally to the primary workspace for that role without losing saved records
-    if (nextRole === UserRole.OUTGOING_WORKER && activeSection === 'supervisor') {
-      setActiveSection('voice_workspace');
-    } else if (nextRole === UserRole.INCOMING_WORKER && activeSection === 'voice_workspace') {
-      setActiveSection('incoming_shift');
-    } else if (nextRole === UserRole.SUPERVISOR) {
-      setActiveSection('supervisor');
+  const handleSignOut = async () => {
+    try {
+      await logoutApi();
+    } catch {
+      // Clear local session regardless
+    }
+    setAuthToken(null);
+    setSessionToken(null);
+    setAuthSession(null);
+    setAssignedShifts([]);
+    setHandovers([]);
+    setActiveHandover(null);
+    setFindings([]);
+    setSupervisorSummary(null);
+    setToolExecutions([]);
+    setActiveSection('home');
+    try {
+      const status = await fetchAuthStatus();
+      setAdminSetupRequired(status.adminSetupRequired);
+    } catch {
+      // Ignore
     }
   };
 
-  const showRightPanel =
-    activeSection === 'voice_workspace' ||
-    activeSection === 'incoming_shift' ||
-    activeSection === 'integrity_review';
+  const handleSwitchDemoPersona = async (
+    workerId: 'worker-out-01' | 'worker-in-01' | 'worker-sup-01' | 'worker-admin-01'
+  ) => {
+    if (!authSession?.isDemo) return;
+    setDemoBusy(true);
+    try {
+      const res = await createDemoSessionApi(workerId, authSession.demoNamespace);
+      setSessionToken(res.token);
+      setAuthSession(res.session);
+      setAssignedShifts(res.assignedShifts ?? []);
+      setActiveSection('home');
+      await refreshData(activeHandover?.id, res.session);
+    } finally {
+      setDemoBusy(false);
+    }
+  };
 
-  const rightPanelContent = showRightPanel ? (
-    <IntelligencePanel
-      activeDraft={activeSection === 'voice_workspace' ? activeDraft : null}
-      confirmedDrafts={activeSection === 'voice_workspace' ? confirmedDrafts : []}
-      activeHandoverInstructions={
-        activeSection !== 'voice_workspace' ? selectedHandover?.instructions : undefined
-      }
-      isSampleContext={
-        operatingMode === OperatingMode.SAMPLE_DEMO || Boolean(selectedHandover?.isSample)
-      }
-    />
-  ) : undefined;
+  const handleStartDemo = async () => {
+    if (!authSession?.isDemo) return;
+    setDemoBusy(true);
+    try {
+      const res = await startDemoScenarioApi();
+      setActiveHandover(res.handover);
+      setFindings(res.handover.evidenceFindings ?? []);
+      await refreshData(res.handover.id, authSession);
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleLaunchGuidedDemo = async () => {
+    await handleStartDemo();
+    setActiveSection('handover');
+  };
+
+  const handleResetDemo = async () => {
+    if (!authSession?.isDemo) return;
+    setDemoBusy(true);
+    try {
+      await resetDemoWorkspaceApi();
+      setActiveHandover(null);
+      setFindings([]);
+      const restarted = await startDemoScenarioApi();
+      setActiveHandover(restarted.handover);
+      setFindings(restarted.handover.evidenceFindings ?? []);
+      await refreshData(restarted.handover.id, authSession);
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleSelectHandover = async (id: string) => {
+    if (!id) return;
+    try {
+      const detail = await fetchHandoverById(id);
+      setActiveHandover(detail.handover);
+      setFindings(detail.handover.evidenceFindings ?? []);
+    } catch {
+      // Ignore unauthorized/missing record
+    }
+  };
+
+  const handleToolExecutionAdded = (rec: ToolExecutionRecord) => {
+    setToolExecutions((prev) => [rec, ...prev.slice(0, 39)]);
+  };
+
+  const openEvidence = (ids: string[], title?: string) => {
+    setEvidenceDrawer({ open: true, ids, title });
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#101715] text-[#F4F2ED] flex flex-col items-center justify-center gap-3">
+        <span
+          className="w-6 h-6 rounded-full border-2 border-[#DFA76E] border-t-transparent animate-spin"
+          aria-hidden="true"
+        />
+        <p className="text-xs text-[#83948A]">Verifying session...</p>
+      </div>
+    );
+  }
+
+  if (!authSession) {
+    return (
+      <LoginPage
+        adminSetupRequired={adminSetupRequired}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
 
   return (
-    <LayoutShell
-      activeSection={activeSection}
-      onSelectSection={setActiveSection}
-      activeRole={activeRole}
-      onChangeRole={handleRoleSwitch}
-      activeWorker={activeWorker}
-      operatingMode={operatingMode}
-      aiConfigured={Boolean(health?.aiProvider.configured)}
-      rightPanel={rightPanelContent}
-    >
-      {activeSection === 'voice_workspace' && (
-        <VoiceWorkspacePage
-          activeWorker={activeWorker}
-          language={language}
-          onChangeLanguage={setLanguage}
-          speechProvider={speechProvider}
-          onChangeSpeechProvider={setSpeechProvider}
-          operatingMode={operatingMode}
-          onChangeOperatingMode={setOperatingMode}
-          noiseShieldSettings={noiseShieldSettings}
-          onChangeNoiseShieldSettings={setNoiseShieldSettings}
-          aiConfigured={Boolean(health?.aiProvider.configured)}
-          activeDraft={activeDraft}
-          confirmedDrafts={confirmedDrafts}
-          onUpdateDraftState={(draft, confirmed) => {
-            setActiveDraft(draft);
-            setConfirmedDrafts(confirmed);
-          }}
-          onHandoverSaved={(handover) => {
-            setSelectedHandover(handover);
-            void refreshHealth();
-          }}
-        />
-      )}
+    <>
+      <LayoutShell
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        authSession={authSession}
+        assignedShifts={assignedShifts}
+        onSignOut={handleSignOut}
+        onSwitchDemoPersona={authSession.isDemo ? handleSwitchDemoPersona : undefined}
+        onResetDemo={authSession.isDemo ? handleResetDemo : undefined}
+        demoBusy={demoBusy}
+      >
+        {activeSection === 'home' && (
+          <HomePage
+            health={health}
+            authSession={authSession}
+            assignedShifts={assignedShifts}
+            activeHandover={activeHandover}
+            supervisorSummary={supervisorSummary}
+            onStartOrResumeHandover={() => setActiveSection('handover')}
+            onNavigate={setActiveSection}
+          />
+        )}
 
-      {activeSection === 'incoming_shift' && (
-        <IncomingShiftPage
-          activeWorker={activeWorker}
-          language={language}
-          onChangeLanguage={setLanguage}
-          speechProvider={speechProvider}
-          noiseShieldSettings={noiseShieldSettings}
-          selectedHandoverId={selectedHandover?.id ?? null}
-          onSelectHandover={setSelectedHandover}
-          onStartVerification={(h) => {
-            setSelectedHandover(h);
-            setActiveSection('integrity_review');
-          }}
-        />
-      )}
+        {(activeSection === 'my_shift' ||
+          activeSection === 'responsibilities' ||
+          activeSection === 'shift_monitoring' ||
+          activeSection === 'escalations') && (
+          <MyShiftPage
+            mode={activeSection}
+            authSession={authSession}
+            assignedShifts={assignedShifts}
+            handovers={handovers}
+            onSelectHandover={handleSelectHandover}
+            onNavigate={setActiveSection}
+            onOpenEvidence={openEvidence}
+          />
+        )}
 
-      {activeSection === 'integrity_review' && (
-        <IntegrityReviewPage
-          activeWorker={activeWorker}
-          language={language}
-          speechProvider={speechProvider}
-          operatingMode={operatingMode}
-          noiseShieldSettings={noiseShieldSettings}
-          aiConfigured={Boolean(health?.aiProvider.configured)}
-          selectedHandoverId={selectedHandover?.id ?? null}
-          onHandoverUpdated={setSelectedHandover}
-          onOpenSupervisor={() => {
-            setActiveRole(UserRole.SUPERVISOR);
-            setActiveSection('supervisor');
-          }}
-        />
-      )}
+        {activeSection === 'handover' && (
+          <HandoverPage
+            health={health}
+            authSession={authSession}
+            assignedShifts={assignedShifts}
+            sessionToken={sessionToken}
+            activeHandover={activeHandover}
+            workspaceMode={workspaceMode}
+            noiseShield={noiseShield}
+            language={language}
+            onChangeLanguage={setLanguage}
+            onHandoverUpdated={(id) => refreshData(id, authSession)}
+            onFindingsUpdated={setFindings}
+            onToolExecutionAdded={handleToolExecutionAdded}
+            onOpenEvidence={openEvidence}
+            onOpenToolLogs={
+              canonicalRole === UserRole.ADMIN ? () => setActiveSection('diagnostics') : undefined
+            }
+            onNavigate={setActiveSection}
+          />
+        )}
 
-      {activeSection === 'handover_history' && (
-        <HandoverHistoryPage
-          onOpenInIncoming={(h) => {
-            setSelectedHandover(h);
-            setActiveRole(UserRole.INCOMING_WORKER);
-            setActiveSection('incoming_shift');
-          }}
-          onOpenInVerification={(h) => {
-            setSelectedHandover(h);
-            setActiveRole(UserRole.INCOMING_WORKER);
-            setActiveSection('integrity_review');
-          }}
-        />
-      )}
+        {activeSection === 'review' && (
+          <ReviewPage
+            handovers={handovers}
+            activeHandover={activeHandover}
+            authSession={authSession}
+            onSelectHandover={(id) => void handleSelectHandover(id)}
+            onRefreshAll={(id) => refreshData(id, authSession)}
+            onOpenEvidence={openEvidence}
+            onNavigate={setActiveSection}
+          />
+        )}
 
-      {activeSection === 'supervisor' && <SupervisorPage activeWorker={activeWorker} />}
+        {activeSection === 'history' && (
+          <HandoverHistoryPage
+            handovers={handovers}
+            activeHandover={activeHandover}
+            summary={supervisorSummary}
+            onSelectHandover={(id) => handleSelectHandover(id)}
+            onNavigate={setActiveSection}
+          />
+        )}
 
-      {activeSection === 'diagnostics' && (
-        <DiagnosticsPage
-          health={health}
-          onRefreshHealth={refreshHealth}
-          operatingMode={operatingMode}
-          language={language}
-          noiseShieldSettings={noiseShieldSettings}
-        />
-      )}
+        {activeSection === 'how_it_works' && (
+          <HowItWorksPage
+            health={health}
+            isDemoWorkspace={Boolean(authSession.isDemo)}
+            demoBusy={demoBusy}
+            onLaunchGuidedDemo={authSession.isDemo ? handleLaunchGuidedDemo : undefined}
+            onNavigate={setActiveSection}
+          />
+        )}
 
-      {activeSection === 'settings' && (
-        <SettingsPage
-          activeRole={activeRole}
-          onChangeRole={handleRoleSwitch}
-          workers={workers}
-          language={language}
-          onChangeLanguage={setLanguage}
-          speechProvider={speechProvider}
-          onChangeSpeechProvider={setSpeechProvider}
-          operatingMode={operatingMode}
-          onChangeOperatingMode={setOperatingMode}
-          aiConfigured={Boolean(health?.aiProvider.configured)}
-          noiseShieldSettings={noiseShieldSettings}
-          onChangeNoiseShieldSettings={setNoiseShieldSettings}
-        />
-      )}
-    </LayoutShell>
+        {activeSection === 'knowledge' && (
+          <EnterpriseKnowledgePage health={health} authSession={authSession} />
+        )}
+
+        {activeSection === 'analytics' && <AnalyticsRoiPage workspaceMode={workspaceMode} />}
+
+        {activeSection === 'employees' && canonicalRole === UserRole.ADMIN && (
+          <EmployeeManagementPage authSession={authSession} />
+        )}
+
+        {activeSection === 'shifts' && canonicalRole === UserRole.ADMIN && (
+          <ShiftManagementPage onShiftsChanged={() => refreshData(activeHandover?.id, authSession)} />
+        )}
+
+        {(activeSection === 'profile' || activeSection === 'diagnostics') && (
+          <ProfileSettingsPage
+            mode={activeSection === 'diagnostics' && canonicalRole === UserRole.ADMIN ? 'diagnostics' : 'profile'}
+            authSession={authSession}
+            health={health}
+            language={language}
+            onChangeLanguage={setLanguage}
+            noiseShield={noiseShield}
+            onChangeNoiseShield={setNoiseShield}
+            toolExecutions={toolExecutions}
+            onRefreshHealth={async () => {
+              const h = await fetchHealth();
+              setHealth(h);
+            }}
+            onSignOut={handleSignOut}
+          />
+        )}
+      </LayoutShell>
+
+      <EvidenceDrawer
+        open={evidenceDrawer.open}
+        title={evidenceDrawer.title}
+        evidenceIds={evidenceDrawer.ids}
+        onClose={() => setEvidenceDrawer((prev) => ({ ...prev, open: false }))}
+      />
+    </>
   );
 }
+
+export default App;

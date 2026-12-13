@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ShiftShield Voice AI — YouTube Video Production Workspace | INNOVEXERA</title>
+    <meta
+      name="description"
+      content="Standalone YouTube-ready 1080p Full HD video production studio and export workspace for ShiftShield Voice AI by INNOVEXERA."
+    />
+    <style>
+      :root {
+        --bg: #151a19;
+        --surface: #232b28;
+        --surface-elevated: #2c3630;
+        --surface-dark: #1a211f;
+        --copper: #dca46b;
+        --copper-soft: rgba(220, 164, 107, 0.14);
+        --copper-border: rgba(220, 164, 107, 0.45);
+        --ivory: #f5f2ea;
+        --sage: #a5b2aa;
+        --border: #35413a;
+        --success: #79c6a3;
+        --warning: #e8b96e;
+        --danger: #ef7777;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--ivory);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Inter, sans-serif;
+        min-height: 100vh;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+
+      /* Top Studio Header */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 28px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(21, 26, 25, 0.94);
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        backdrop-filter: blur(10px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: inherit;
+      }
+
+      .brand-title {
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+      }
+
+      .brand-title span {
+        color: var(--copper);
+      }
+
+      .brand-sub {
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--sage);
+        margin-top: 2px;
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ivory);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+      }
+
+      .btn:hover:not(:disabled) {
+        background: var(--surface-elevated);
+        border-color: var(--copper-border);
+      }
+
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--copper);
+        color: #151a19;
+        border-color: var(--copper);
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: #e5b37f;
+        border-color: #e5b37f;
+      }
+
+      .btn-active {
+        background: var(--copper-soft);
+        border-color: var(--copper);
+        color: var(--copper);
+      }
+
+      /* Workspace Grid */
+      .workspace {
+        max-width: 1520px;
+        margin: 0 auto;
+        padding: 22px 28px 40px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 390px;
+        gap: 22px;
+        align-items: start;
+      }
+
+      @media (max-width: 1120px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      /* Stage Container */
+      .stage-card {
+        background: var(--surface-dark);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+      }
+
+      .stage-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .scene-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ivory);
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--success);
+      }
+
+      .dot.illustrative {
+        background: var(--copper);
+      }
+
+      .video-shell {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background: #0d1110;
+        overflow: hidden;
+      }
+
+      video {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: contain;
+        background: #151a19;
+      }
+
+      /* Live Synchronized Caption Strip below video */
+      .caption-strip {
+        padding: 14px 20px;
+        border-top: 1px solid var(--border);
+        background: #121716;
+        min-height: 76px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+      }
+
+      .caption-strip.hidden {
+        display: none;
+      }
+
+      .caption-speaker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--copper);
+      }
+
+      .caption-text {
+        font-size: 15px;
+        line-height: 1.45;
+        color: var(--ivory);
+      }
+
+      /* Playback Control Bar */
+      .controls-bar {
+        padding: 14px 18px 16px;
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .scrubber-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .timecode {
+        font-size: 12px;
+        color: var(--sage);
+        min-width: 98px;
+      }
+
+      .scrubber {
+        position: relative;
+        flex: 1;
+        height: 10px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        cursor: pointer;
+        overflow: hidden;
+      }
+
+      .scrubber-fill {
+        height: 100%;
+        width: 0%;
+        background: var(--copper);
+        border-radius: 999px;
+        pointer-events: none;
+      }
+
+      .controls-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .controls-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .volume-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface-dark);
+      }
+
+      input[type="range"] {
+        accent-color: var(--copper);
+        width: 92px;
+        cursor: pointer;
+      }
+
+      /* Specs Strip */
+      .specs-grid {
+        margin-top: 16px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      @media (max-width: 720px) {
+        .specs-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .spec-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 14px;
+      }
+
+      .spec-label {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        color: var(--sage);
+        margin-bottom: 4px;
+      }
+
+      .spec-val {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ivory);
+      }
+
+      .spec-sub {
+        font-size: 11px;
+        color: var(--copper);
+        margin-top: 2px;
+      }
+
+      /* Right Column: Synchronized Scene Timeline & Cast */
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+      }
+
+      .panel-title {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--ivory);
+        margin: 0 0 4px;
+      }
+
+      .panel-sub {
+        font-size: 12px;
+        color: var(--sage);
+        margin: 0 0 14px;
+      }
+
+      .timeline-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 540px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+
+      .scene-item {
+        text-align: left;
+        width: 100%;
+        padding: 11px 12px;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--surface-dark);
+        color: var(--ivory);
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .scene-item:hover {
+        border-color: var(--copper-border);
+        background: var(--surface-elevated);
+      }
+
+      .scene-item.active {
+        border-color: var(--copper);
+        background: rgba(220, 164, 107, 0.12);
+      }
+
+      .scene-item-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+
+      .scene-num {
+        font-size: 11px;
+        color: var(--copper);
+        font-weight: 700;
+      }
+
+      .scene-time {
+        font-size: 11px;
+        color: var(--sage);
+      }
+
+      .scene-name {
+        font-size: 14px;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+
+      .scene-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--sage);
+      }
+
+      .tag-actual {
+        color: var(--success);
+        font-weight: 600;
+      }
+
+      .tag-illus {
+        color: var(--copper);
+        font-weight: 600;
+      }
+
+      .cast-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .cast-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: var(--surface-dark);
+        border: 1px solid var(--border);
+        font-size: 12px;
+      }
+
+      .cast-voice {
+        color: var(--copper);
+        font-weight: 600;
+      }
+
+      /* Recording Mode: Hides ALL playback controls & studio chrome cleanly */
+      body.recording-mode .topbar,
+      body.recording-mode .sidebar,
+      body.recording-mode .stage-header,
+      body.recording-mode .controls-bar,
+      body.recording-mode .caption-strip,
+      body.recording-mode .specs-grid {
+        display: none !important;
+      }
+
+      body.recording-mode .workspace {
+        max-width: 100%;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        background: #0d1110;
+      }
+
+      body.recording-mode .stage-col {
+        width: 100%;
+        max-width: 100vw;
+      }
+
+      body.recording-mode .stage-card {
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      body.recording-mode .video-shell {
+        max-height: 100vh;
+        margin: 0 auto;
+      }
+
+      .exit-rec-btn {
+        display: none;
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        z-index: 60;
+        opacity: 0.08;
+        transition: opacity 0.2s ease;
+      }
+
+      body.recording-mode .exit-rec-btn {
+        display: inline-flex;
+      }
+
+      body.recording-mode .exit-rec-btn:hover {
+        opacity: 0.95;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="exitRecBtn" class="btn exit-rec-btn" type="button" title="Exit Recording Mode (Esc)">
+      Exit Recording Mode (Esc)
+    </button>
+
+    <header class="topbar">
+      <a class="brand" href="/" title="Return to ShiftShield Voice AI Application">
+        <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path
+            d="M20 3.2L6.5 8.6V19.1C6.5 27.6 12.2 34.4 20 37.2C27.8 34.4 33.5 27.6 33.5 19.1V8.6L20 3.2Z"
+            fill="#232B28"
+            stroke="#DCA46B"
+            stroke-width="2"
+          />
+          <path
+            d="M20 6.5L9.8 10.6V18.9C9.8 25.5 14.1 30.8 20 33.2C25.9 30.8 30.2 25.5 30.2 18.9V10.6L20 6.5Z"
+            stroke="#35413A"
+            stroke-width="1.2"
+          />
+          <path
+            d="M12.5 20.5H15L17 15.2L19.6 25.4L22.2 13.8L24.5 22.8L26 20.5H27.8"
+            stroke="#DCA46B"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <div>
+          <div class="brand-title">Shift<span>Shield</span> Video Production Studio</div>
+          <div class="brand-sub mono">YOUTUBE FULL HD 1080P · BY INNOVEXERA</div>
+        </div>
+      </a>
+
+      <div class="top-actions">
+        <a class="btn" href="/">Back to App</a>
+        <a
+          id="downloadSrtBtn"
+          class="btn"
+          href="/video/shiftshield-subtitles.srt"
+          download="ShiftShield-Voice-AI-Subtitles.srt"
+        >
+          Download Subtitles (.srt)
+        </a>
+        <a
+          id="downloadMp4Btn"
+          class="btn btn-primary"
+          href="/video/shiftshield-youtube-demo.mp4"
+          download="ShiftShield-Voice-AI-YouTube-Demo-1080p.mp4"
+        >
+          Download Video (MP4)
+        </a>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-col">
+        <div class="stage-card" id="stageCard">
+          <div class="stage-header">
+            <div class="scene-pill">
+              <span id="stageDot" class="dot"></span>
+              <span id="stageSceneTitle">Loading YouTube Master...</span>
+            </div>
+            <div class="mono" style="font-size: 12px; color: var(--sage)" id="stageBadge">
+              1920 × 1080 · 30 FPS · H.264 + AAC
+            </div>
+          </div>
+
+          <div class="video-shell" id="videoShell">
+            <video id="demoVideo" preload="metadata" playsinline crossorigin="anonymous"></video>
+            <div
+              id="emptyStageOverlay"
+              style="
+                position: absolute;
+                inset: 0;
+                display: none;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                padding: 32px;
+                background: #151a19;
+                gap: 12px;
+              "
+            >
+              <div class="mono" style="font-size: 12px; letter-spacing: 0.12em; color: var(--copper)">
+                VIDEO RENDER NOT COMPLETED YET
+              </div>
+              <div style="font-size: 22px; font-weight: 700; color: var(--ivory); max-width: 560px">
+                shiftshield-youtube-demo.mp4 has not been generated yet
+              </div>
+              <div style="font-size: 14px; color: var(--sage); max-width: 560px; line-height: 1.55">
+                The previous render was stopped after caching the first 10 of 21 voice-over clips. Once the render completes, the 1080p MP4 preview and download button will activate automatically here.
+              </div>
+            </div>
+          </div>
+
+          <div class="caption-strip" id="captionStrip">
+            <div class="caption-speaker mono" id="captionSpeaker">READY</div>
+            <div class="caption-text" id="captionText">
+              Checking video master status...
+            </div>
+          </div>
+
+          <div class="controls-bar">
+            <div class="scrubber-row">
+              <span class="timecode mono" id="timecode">00:00 / 00:00</span>
+              <div class="scrubber" id="scrubber" role="slider" aria-label="Video timeline" tabindex="0">
+                <div class="scrubber-fill" id="scrubberFill"></div>
+              </div>
+            </div>
+
+            <div class="controls-row">
+              <div class="controls-group">
+                <button id="playPauseBtn" class="btn btn-primary" type="button">Play</button>
+                <button id="restartBtn" class="btn" type="button">Restart</button>
+                <div class="volume-wrap">
+                  <button
+                    id="muteBtn"
+                    class="btn"
+                    type="button"
+                    style="padding: 4px 9px; font-size: 12px"
+                  >
+                    Mute
+                  </button>
+                  <input
+                    id="volumeSlider"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.02"
+                    value="1"
+                    aria-label="Audio volume"
+                  />
+                  <span id="volPct" class="mono" style="font-size: 11px; color: var(--sage); min-width: 34px"
+                    >100%</span
+                  >
+                </div>
+              </div>
+
+              <div class="controls-group">
+                <button id="subtitlesBtn" class="btn btn-active" type="button">Subtitles: On</button>
+                <button id="recordingModeBtn" class="btn" type="button">Recording Mode</button>
+                <button id="fullscreenBtn" class="btn" type="button">Full Screen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="specs-grid" id="specsGrid">
+          <div class="spec-card">
+            <div class="spec-label mono">VIDEO STREAM</div>
+            <div class="spec-val" id="specVideo">1920×1080 · 30 FPS</div>
+            <div class="spec-sub mono" id="specCodec">H.264 (yuv420p) · 16:9</div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-label mono">AUDIO STREAM</div>
+            <div class="spec-val" id="specAudio">AAC Stereo · 48 kHz</div>
+            <div class="spec-sub mono" id="specLoudness">Sidechain-Ducked Mix</div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-label mono">DURATION</div>
+            <div class="spec-val" id="specDuration">—</div>
+            <div class="spec-sub mono">Target 2:50 (Max 3:00)</div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-label mono">YOUTUBE MASTER FILE</div>
+            <div class="spec-val" id="specSize">—</div>
+            <div class="spec-sub mono" id="specStatus">Checking status...</div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="panel">
+          <h2 class="panel-title">Synchronized Scene Timeline</h2>
+          <p class="panel-sub">Click any scene to jump immediately with synced voice-over &amp; captions.</p>
+          <div class="timeline-list" id="timelineList"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">Voice-Over Cast (Indian English)</h2>
+          <p class="panel-sub">4 distinct synthesized voices + auto-ducked ambient score embedded in MP4.</p>
+          <div class="cast-list" id="castList"></div>
+        </div>
+      </aside>
+    </main>
+
+    <script>
+      const video = document.getElementById('demoVideo');
+      const emptyStageOverlay = document.getElementById('emptyStageOverlay');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const muteBtn = document.getElementById('muteBtn');
+      const volumeSlider = document.getElementById('volumeSlider');
+      const volPct = document.getElementById('volPct');
+      const subtitlesBtn = document.getElementById('subtitlesBtn');
+      const recordingModeBtn = document.getElementById('recordingModeBtn');
+      const exitRecBtn = document.getElementById('exitRecBtn');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const scrubber = document.getElementById('scrubber');
+      const scrubberFill = document.getElementById('scrubberFill');
+      const timecode = document.getElementById('timecode');
+      const captionStrip = document.getElementById('captionStrip');
+      const captionSpeaker = document.getElementById('captionSpeaker');
+      const captionText = document.getElementById('captionText');
+      const stageSceneTitle = document.getElementById('stageSceneTitle');
+      const stageBadge = document.getElementById('stageBadge');
+      const stageDot = document.getElementById('stageDot');
+      const timelineList = document.getElementById('timelineList');
+      const castList = document.getElementById('castList');
+      const downloadMp4Btn = document.getElementById('downloadMp4Btn');
+      const downloadSrtBtn = document.getElementById('downloadSrtBtn');
+
+      let manifest = null;
+      let subtitlesVisible = true;
+      let recordingMode = false;
+
+      function fmtTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return '00:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function fmtBytes(bytes) {
+        if (!bytes) return '—';
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function syncPlayButton() {
+        playPauseBtn.textContent = video.paused ? 'Play' : 'Pause';
+      }
+
+      function syncVolumeUI() {
+        const eff = video.muted ? 0 : video.volume;
+        muteBtn.textContent = video.muted || eff === 0 ? 'Unmute' : 'Mute';
+        volPct.textContent = `${Math.round(eff * 100)}%`;
+        volumeSlider.value = String(eff);
+      }
+
+      function setRecordingMode(enabled) {
+        recordingMode = enabled;
+        document.body.classList.toggle('recording-mode', enabled);
+        recordingModeBtn.classList.toggle('btn-active', enabled);
+      }
+
+      function updateSyncUI() {
+        const cur = video.currentTime || 0;
+        const dur = video.duration || (manifest?.specs?.durationSeconds ?? 0);
+        timecode.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+        if (dur > 0) {
+          scrubberFill.style.width = `${Math.min(100, (cur / dur) * 100).toFixed(2)}%`;
+        }
+
+        if (!manifest) return;
+
+        let activeScene = manifest.scenes[0];
+        for (const s of manifest.scenes) {
+          if (cur >= s.startSec && cur < s.endSec) {
+            activeScene = s;
+            break;
+          }
+        }
+        if (activeScene) {
+          stageSceneTitle.textContent = `Scene ${activeScene.number} · ${activeScene.title}`;
+          stageBadge.textContent = activeScene.badgeText;
+          stageDot.classList.toggle('illustrative', activeScene.badgeType !== 'ACTUAL_APP');
+          for (const el of timelineList.querySelectorAll('.scene-item')) {
+            el.classList.toggle('active', el.dataset.sceneId === activeScene.id);
+          }
+        }
+
+        let activeCue = null;
+        for (const q of manifest.cues) {
+          if (cur >= q.startSec && cur <= q.endSec) {
+            activeCue = q;
+            break;
+          }
+        }
+        if (activeCue) {
+          captionSpeaker.textContent = activeCue.speakerLabel;
+          captionSpeaker.style.color = activeCue.speakerColor || 'var(--copper)';
+          captionText.textContent = activeCue.text;
+        } else if (cur > 0.2 && dur > 0 && cur < dur - 0.5) {
+          captionSpeaker.textContent = 'AMBIENT TRANSITION';
+          captionSpeaker.style.color = 'var(--sage)';
+          captionText.textContent = 'Cinematic score playing smoothly between scenes...';
+        }
+      }
+
+      function renderManifest(m) {
+        manifest = m;
+        document.getElementById('specVideo').textContent = `${m.specs.resolution} · ${m.specs.frameRate} FPS`;
+        document.getElementById('specCodec').textContent = `${m.specs.videoCodec.toUpperCase()} · ${m.specs.aspectRatio}`;
+        document.getElementById('specAudio').textContent = `${m.specs.audioCodec.toUpperCase()} Stereo · ${Math.round(m.specs.audioSampleRate / 1000)} kHz`;
+        if (m.specs.meanVolumeDb !== null) {
+          document.getElementById('specLoudness').textContent = `Mean ${m.specs.meanVolumeDb} dB · Peak ${m.specs.maxVolumeDb} dB`;
+        }
+        document.getElementById('specDuration').textContent = fmtTime(m.specs.durationSeconds);
+        document.getElementById('specSize').textContent = fmtBytes(m.specs.fileSizeBytes);
+        document.getElementById('specStatus').textContent = 'Verified YouTube-Ready MP4';
+
+        timelineList.innerHTML = '';
+        for (const s of m.scenes) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'scene-item';
+          btn.dataset.sceneId = s.id;
+          const isActual = s.badgeType === 'ACTUAL_APP';
+          btn.innerHTML = `
+            <div class="scene-item-top">
+              <span class="scene-num mono">SCENE ${String(s.number).padStart(2, '0')}</span>
+              <span class="scene-time mono">${fmtTime(s.startSec)} – ${fmtTime(s.endSec)}</span>
+            </div>
+            <div class="scene-name">${s.title}</div>
+            <div class="scene-meta">
+              <span>${s.subtitleHint}</span>
+              <span class="mono ${isActual ? 'tag-actual' : 'tag-illus'}">${isActual ? 'ACTUAL APP' : 'ILLUSTRATIVE'}</span>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            video.currentTime = s.startSec + 0.02;
+            video.play().catch(() => {});
+            updateSyncUI();
+          });
+          timelineList.appendChild(btn);
+        }
+
+        castList.innerHTML = '';
+        for (const c of m.voiceCast) {
+          const row = document.createElement('div');
+          row.className = 'cast-row';
+          row.innerHTML = `
+            <span>${c.label}</span>
+            <span class="cast-voice mono">${c.voiceName} · ${c.accent}</span>
+          `;
+          castList.appendChild(row);
+        }
+
+        updateSyncUI();
+      }
+
+      playPauseBtn.addEventListener('click', () => {
+        if (video.paused) video.play().catch(() => {});
+        else video.pause();
+      });
+
+      restartBtn.addEventListener('click', () => {
+        video.currentTime = 0;
+        video.play().catch(() => {});
+        updateSyncUI();
+      });
+
+      muteBtn.addEventListener('click', () => {
+        video.muted = !video.muted;
+        syncVolumeUI();
+      });
+
+      volumeSlider.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        video.volume = v;
+        video.muted = v === 0;
+        syncVolumeUI();
+      });
+
+      subtitlesBtn.addEventListener('click', () => {
+        subtitlesVisible = !subtitlesVisible;
+        captionStrip.classList.toggle('hidden', !subtitlesVisible);
+        subtitlesBtn.textContent = subtitlesVisible ? 'Subtitles: On' : 'Subtitles: Off';
+        subtitlesBtn.classList.toggle('btn-active', subtitlesVisible);
+      });
+
+      recordingModeBtn.addEventListener('click', () => setRecordingMode(!recordingMode));
+      exitRecBtn.addEventListener('click', () => setRecordingMode(false));
+
+      fullscreenBtn.addEventListener('click', () => {
+        const target = document.getElementById('videoShell');
+        if (!document.fullscreenElement) {
+          target.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      });
+
+      scrubber.addEventListener('click', (e) => {
+        const rect = scrubber.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const dur = video.duration || (manifest?.specs?.durationSeconds ?? 0);
+        if (dur > 0) {
+          video.currentTime = frac * dur;
+          updateSyncUI();
+        }
+      });
+
+      video.addEventListener('play', syncPlayButton);
+      video.addEventListener('pause', syncPlayButton);
+      video.addEventListener('ended', syncPlayButton);
+      video.addEventListener('timeupdate', updateSyncUI);
+      video.addEventListener('loadedmetadata', () => {
+        if (video.textTracks && video.textTracks[0]) {
+          video.textTracks[0].mode = 'hidden';
+        }
+        updateSyncUI();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && recordingMode) {
+          setRecordingMode(false);
+        } else if (e.key === ' ' && e.target === document.body) {
+          e.preventDefault();
+          if (video.paused) video.play().catch(() => {});
+          else video.pause();
+        } else if ((e.key === 'f' || e.key === 'F') && e.target === document.body) {
+          fullscreenBtn.click();
+        }
+      });
+
+      function showNotGeneratedState() {
+        emptyStageOverlay.style.display = 'flex';
+        stageSceneTitle.textContent = 'No Rendered MP4 Yet';
+        stageBadge.textContent = 'AWAITING RENDER';
+        stageDot.classList.add('illustrative');
+        captionSpeaker.textContent = 'STATUS';
+        captionText.textContent =
+          'No rendered MP4 file exists in /public/video/ yet. Confirm to complete the render and enable instant playback & YouTube MP4 download.';
+        document.getElementById('specStatus').textContent = 'Not generated yet';
+        for (const el of [downloadMp4Btn, downloadSrtBtn]) {
+          el.setAttribute('aria-disabled', 'true');
+          el.style.pointerEvents = 'none';
+          el.style.opacity = '0.45';
+        }
+        playPauseBtn.disabled = true;
+        restartBtn.disabled = true;
+      }
+
+      fetch('/api/video-studio/status')
+        .then((r) => r.json())
+        .then((status) => {
+          if (!status.mp4Ready) {
+            showNotGeneratedState();
+            return;
+          }
+          video.src = status.mp4Url || '/video/shiftshield-youtube-demo.mp4';
+          const track = document.createElement('track');
+          track.kind = 'subtitles';
+          track.srclang = 'en';
+          track.label = 'English';
+          track.src = '/video/shiftshield-subtitles.vtt';
+          video.appendChild(track);
+          video.load();
+          captionSpeaker.textContent = 'READY TO PLAY';
+          captionText.textContent =
+            'Press Play to watch the narrated ShiftShield Voice AI YouTube demonstration with synchronized voice-over, sound effects, and ducked background music.';
+          if (status.manifest) {
+            renderManifest(status.manifest);
+          }
+        })
+        .catch(() => {
+          showNotGeneratedState();
+        });
+
+      syncPlayButton();
+      syncVolumeUI();
+    </script>
+  </body>
+</html>

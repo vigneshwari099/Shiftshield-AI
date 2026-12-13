@@ -2,6 +2,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { z } from 'zod';
 import {
   ExtractedInstructionDraft,
+  GeminiLiveStatus,
   InstructionConfirmationStatus,
   SeverityLevel,
   SpeechProviderId,
@@ -11,14 +12,14 @@ import {
 import { buildSpokenConfirmationSummary } from '../../src/shared/localExtractor';
 
 export const GEMINI_TEXT_MODEL = 'gemini-4-hydrogen';
-export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
+export const GEMINI_DEVELOPER_LIVE_MODEL = 'gemini-4-live';
+export const GEMINI_VERTEX_LIVE_MODEL = 'gemini-live-2.5-flash-native-audio';
 const AI_TIMEOUT_MS = 14000;
 
 export interface AiProviderStatus {
   provider: 'gemini';
   configured: boolean;
   textModel: string;
-  transcriptionModel: string;
   statusMessage: string;
 }
 
@@ -41,12 +42,80 @@ const SemanticEvalSchema = z.object({
   contradictionDetected: z.boolean(),
 });
 
-function getConfiguredApiKey(): string | null {
+export function getConfiguredApiKey(): string | null {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key || key === 'MY_GEMINI_API_KEY') {
     return null;
   }
   return key;
+}
+
+const DEVELOPER_INCOMPATIBLE_LIVE_MODELS = new Set([
+  'gemini-live-2.5-flash-native-audio',
+  'gemini-2.0-flash-live-001',
+  'gemini-2.0-flash-exp',
+]);
+
+let cachedLiveClientKey: string | null = null;
+let cachedLiveClient: GoogleGenAI | null = null;
+
+/**
+ * Explicitly validates Gemini Live API provider, endpoint, and model ID.
+ * - Gemini Developer API (GEMINI_API_KEY) uses `gemini-4-live` (apiVersion: v1beta).
+ * - Vertex AI (GEMINI_PROVIDER=vertex) uses `gemini-live-2.5-flash-native-audio`.
+ * Automatically guards against Vertex-only model IDs being configured with Developer API.
+ */
+export function getGeminiLiveStatus(): GeminiLiveStatus {
+  const apiKey = getConfiguredApiKey();
+  const providerPref = (process.env.GEMINI_PROVIDER || 'developer').trim().toLowerCase();
+  const explicitModel = process.env.GEMINI_LIVE_MODEL?.trim() || null;
+
+  if (providerPref === 'vertex') {
+    const project = process.env.GOOGLE_CLOUD_PROJECT?.trim();
+    const location = process.env.GOOGLE_CLOUD_LOCATION?.trim() || 'us-central1';
+    const model = explicitModel || GEMINI_VERTEX_LIVE_MODEL;
+    const configured = Boolean(project);
+    return {
+      configured,
+      provider: 'vertex_ai',
+      model,
+      configuredModelRaw: explicitModel,
+      normalizationNotice: null,
+      apiVersion: 'v1beta1',
+      endpoint: `Vertex AI Live (${location})`,
+      websocketPath: '/ws/live',
+      bargeInSupported: true,
+      fallbackAvailable: true,
+      statusMessage: configured
+        ? `Vertex AI Live configured for project ${project} using ${model}.`
+        : 'GEMINI_PROVIDER=vertex selected, but GOOGLE_CLOUD_PROJECT is not configured. Using explicit manual text fallback.',
+    };
+  }
+
+  let model = explicitModel || GEMINI_DEVELOPER_LIVE_MODEL;
+  let normalizationNotice: string | null = null;
+  if (explicitModel && DEVELOPER_INCOMPATIBLE_LIVE_MODELS.has(explicitModel.toLowerCase())) {
+    model = GEMINI_DEVELOPER_LIVE_MODEL;
+    normalizationNotice = `Configured GEMINI_LIVE_MODEL "${explicitModel}" is not supported on Gemini Developer API v1beta (returns WS 1008 NOT_FOUND); normalized to validated Developer API model "${GEMINI_DEVELOPER_LIVE_MODEL}".`;
+  }
+
+  return {
+    configured: Boolean(apiKey),
+    provider: apiKey ? 'gemini_developer_api' : 'unconfigured',
+    model,
+    configuredModelRaw: explicitModel,
+    normalizationNotice,
+    apiVersion: 'v1beta',
+    endpoint: 'Gemini Developer API (BidiGenerateContent v1beta)',
+    websocketPath: '/ws/live',
+    bargeInSupported: true,
+    fallbackAvailable: true,
+    statusMessage: apiKey
+      ? normalizationNotice
+        ? `Server-side Gemini Live API ready on Developer API (${model}, v1beta). ${normalizationNotice}`
+        : `Server-side Gemini Live API ready on Gemini Developer API (${model}, v1beta) with native 16kHz->24kHz audio and barge-in.`
+      : 'GEMINI_API_KEY is not configured on the server. Live native audio is disabled; explicit Manual Text Fallback and deterministic evidence/V-HIP tools remain fully operational.',
+  };
 }
 
 export function getAiProviderStatus(): AiProviderStatus {
@@ -56,17 +125,15 @@ export function getAiProviderStatus(): AiProviderStatus {
       provider: 'gemini',
       configured: false,
       textModel: GEMINI_TEXT_MODEL,
-      transcriptionModel: GEMINI_TRANSCRIBE_MODEL,
       statusMessage:
-        'GEMINI_API_KEY is not configured. Running in Standard Key-Free Mode using the deterministic local rule engine.',
+        'GEMINI_API_KEY is not configured. Running with deterministic enterprise reconciliation, V-HIP verification, and explicit manual text fallback.',
     };
   }
   return {
     provider: 'gemini',
     configured: true,
     textModel: GEMINI_TEXT_MODEL,
-    transcriptionModel: GEMINI_TRANSCRIBE_MODEL,
-    statusMessage: 'Server-side Gemini AI provider is configured and available for AI-Enhanced Mode.',
+    statusMessage: `Server-side Gemini AI (${GEMINI_TEXT_MODEL}) is configured alongside Gemini Live native audio.`,
   };
 }
 
@@ -81,6 +148,54 @@ function createClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+/**
+ * Dedicated module-scope Gemini Live API client pinned to apiVersion: 'v1beta'.
+ * Required by @google/genai v3+ where default v1 returns HTTP 404 on BidiGenerateContent.
+ */
+export function createLiveGenAiClient(): GoogleGenAI | null {
+  const status = getGeminiLiveStatus();
+  if (!status.configured) return null;
+
+  if (status.provider === 'vertex_ai') {
+    const project = process.env.GOOGLE_CLOUD_PROJECT?.trim() || '';
+    const location = process.env.GOOGLE_CLOUD_LOCATION?.trim() || 'us-central1';
+    const cacheKey = `vertex:${project}:${location}`;
+    if (cachedLiveClient && cachedLiveClientKey === cacheKey) {
+      return cachedLiveClient;
+    }
+    cachedLiveClientKey = cacheKey;
+    cachedLiveClient = new GoogleGenAI({
+      vertexai: true,
+      project,
+      location,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    return cachedLiveClient;
+  }
+
+  const apiKey = getConfiguredApiKey();
+  if (!apiKey) return null;
+  const cacheKey = `dev:${apiKey.length}:${apiKey.slice(-6)}`;
+  if (cachedLiveClient && cachedLiveClientKey === cacheKey) {
+    return cachedLiveClient;
+  }
+  cachedLiveClientKey = cacheKey;
+  cachedLiveClient = new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+  return cachedLiveClient;
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -124,9 +239,9 @@ export async function extractInstructionWithGemini(params: {
       `Language context: ${params.language}`,
       contextHint,
       `Worker transcript: "${params.transcript}"`,
-      'Extract structured industrial shift handover details accurately. Preserve machine identifiers, numbers, and safety restrictions verbatim.',
+      'Extract structured industrial shift handover details accurately. Preserve machine identifiers, batch IDs, ticket numbers, and safety restrictions verbatim.',
       'If machineId or operationalIssue is missing or unclear, set needsClarification=true and ask a concise clarificationPrompt instead of guessing.',
-      'Never authorize equipment operation.',
+      'Never authorize equipment operation or override maintenance/QA holds.',
     ].join('\n');
 
     const response = await withTimeout(
@@ -135,7 +250,7 @@ export async function extractInstructionWithGemini(params: {
         contents: prompt,
         config: {
           systemInstruction:
-            'You are ShiftShield Voice AI structured extractor for Indian industrial shift handovers (English, Tamil, Tanglish, Hindi, Hinglish). Return strictly valid JSON matching the schema. Never fabricate missing machine numbers or safety clearances.',
+            'You are ShiftShield AI structured extractor for industrial shift handovers (English, Tamil, Tanglish, Hindi, Hinglish). Return strictly valid JSON matching the schema. Never fabricate missing machine numbers or safety clearances.',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: 'application/json',
           responseSchema: {
@@ -152,11 +267,7 @@ export async function extractInstructionWithGemini(params: {
               clarificationPrompt: { type: Type.STRING, nullable: true },
               spokenSummary: { type: Type.STRING },
             },
-            required: [
-              'severity',
-              'needsClarification',
-              'spokenSummary',
-            ],
+            required: ['severity', 'needsClarification', 'spokenSummary'],
           },
         },
       }),
@@ -242,7 +353,7 @@ export async function translateBriefingWithGemini(params: {
     const response = await withTimeout(
       ai.models.generateContent({
         model: GEMINI_TEXT_MODEL,
-        contents: `Translate this industrial shift handover briefing into ${params.targetLanguage}. Preserve machine identifiers (e.g. Machine 05), numbers, and safety restrictions accurately without softening warnings.\n\nText:\n${params.text}`,
+        contents: `Translate this industrial shift handover briefing into ${params.targetLanguage}. Preserve machine identifiers (e.g. Machine 04, Batch B102, MT-104, SOP-017), numbers, and safety restrictions accurately without softening warnings.\n\nText:\n${params.text}`,
         config: {
           systemInstruction:
             'You are a precision industrial shift translator. Output ONLY the translated briefing text. Never add commentary or weaken safety restrictions.',
@@ -266,46 +377,6 @@ export async function translateBriefingWithGemini(params: {
   }
 }
 
-export async function transcribeAudioWithGemini(params: {
-  audioBase64: string;
-  mimeType: string;
-  language: SupportedLanguage;
-}): Promise<{ transcript: string; model: string } | { error: string }> {
-  const ai = createClient();
-  if (!ai) {
-    return { error: 'GEMINI_API_KEY is not configured. Audio-based AI transcription requires a server API key.' };
-  }
-
-  try {
-    const audioPart = {
-      inlineData: {
-        mimeType: params.mimeType,
-        data: params.audioBase64,
-      },
-    };
-    const textPart = {
-      text: `Transcribe this industrial shift handover audio accurately. Expected language context: ${params.language}. Preserve machine numbers, equipment names, Tamil/Tanglish/Hindi/English technical terms verbatim. If the audio is silent or unintelligible due to noise, return [INAUDIBLE].`,
-    };
-
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: GEMINI_TRANSCRIBE_MODEL,
-        contents: { parts: [audioPart, textPart] },
-      }),
-      AI_TIMEOUT_MS,
-      'Gemini audio transcription'
-    );
-
-    const transcript = (response.text ?? '').trim();
-    if (!transcript) {
-      return { error: 'Audio transcription returned empty text.' };
-    }
-    return { transcript, model: GEMINI_TRANSCRIBE_MODEL };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : 'Audio transcription failed.' };
-  }
-}
-
 export async function evaluateVhipSemanticallyWithGemini(params: {
   machineId: string;
   criticalRestriction: string;
@@ -319,12 +390,12 @@ export async function evaluateVhipSemanticallyWithGemini(params: {
 
   try {
     const prompt = [
-      `Machine: ${params.machineId}`,
+      `Machine / Asset: ${params.machineId}`,
       `Confirmed critical restriction: "${params.criticalRestriction}"`,
       `Verification question asked: "${params.question}"`,
       `Incoming worker response: "${params.workerResponse}"`,
       'Evaluate whether the worker response accurately demonstrates comprehension of the safety/operational restriction.',
-      'Rules: Reject bare "yes/ok" or vague "later" as ambiguous. Reject contradictory statements (such as restarting BEFORE inspection) as incorrect and set contradictionDetected=true.',
+      'Rules: Reject bare "yes/ok" or vague "later" as ambiguous. Reject contradictory statements or urgency overrides (such as restarting for production urgency before clearance) as incorrect and set contradictionDetected=true.',
     ].join('\n');
 
     const response = await withTimeout(

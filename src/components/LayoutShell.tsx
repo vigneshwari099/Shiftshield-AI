@@ -1,208 +1,370 @@
 import React, { useState } from 'react';
 import {
   Activity,
-  ChevronUp,
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
+  CalendarClock,
+  CheckSquare,
   ClipboardCheck,
-  Headphones,
+  Database,
   History,
+  Home,
+  LogOut,
+  Menu,
   Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RotateCcw,
   Settings,
   ShieldCheck,
-  UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import {
-  DemoWorker,
+  AuthSessionUser,
   NavSectionId,
-  OperatingMode,
+  normalizeUserRole,
+  ShiftRecord,
   UserRole,
 } from '../shared/types';
 import { ShiftShieldLogo } from './ShiftShieldLogo';
+import { Avatar } from './ui/Primitives';
 
 interface LayoutShellProps {
   activeSection: NavSectionId;
   onSelectSection: (section: NavSectionId) => void;
-  activeRole: UserRole;
-  onChangeRole: (role: UserRole) => void;
-  activeWorker: DemoWorker;
-  operatingMode: OperatingMode;
-  aiConfigured: boolean;
-  rightPanel?: React.ReactNode;
+  authSession: AuthSessionUser;
+  assignedShifts: ShiftRecord[];
+  onSignOut: () => Promise<void>;
+  onSwitchDemoPersona?: (
+    workerId: 'worker-out-01' | 'worker-in-01' | 'worker-sup-01' | 'worker-admin-01'
+  ) => Promise<void>;
+  onResetDemo?: () => Promise<void>;
+  demoBusy?: boolean;
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: Array<{ id: NavSectionId; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'voice_workspace', label: 'Voice Workspace', shortLabel: 'Voice', icon: Mic },
-  { id: 'incoming_shift', label: 'Incoming Shift', shortLabel: 'Incoming', icon: Headphones },
-  { id: 'integrity_review', label: 'Integrity Review', shortLabel: 'V-HIP', icon: ShieldCheck },
-  { id: 'handover_history', label: 'Handover History', shortLabel: 'History', icon: History },
-  { id: 'supervisor', label: 'Supervisor', shortLabel: 'Supervisor', icon: ClipboardCheck },
-  { id: 'diagnostics', label: 'Diagnostics', shortLabel: 'Diag', icon: Activity },
-  { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
-];
-
-const ROLE_OPTIONS: Array<{ role: UserRole; label: string }> = [
-  { role: UserRole.OUTGOING_WORKER, label: 'Outgoing Worker' },
-  { role: UserRole.INCOMING_WORKER, label: 'Incoming Worker' },
-  { role: UserRole.SUPERVISOR, label: 'Supervisor' },
-];
-
-function modeLabel(mode: OperatingMode): string {
-  if (mode === OperatingMode.AI_ENHANCED) return 'AI-Enhanced Mode';
-  if (mode === OperatingMode.SAMPLE_DEMO) return 'Sample Demo Mode';
-  return 'Standard Key-Free Mode';
+interface NavItem {
+  id: NavSectionId;
+  label: string;
+  mobileLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
 }
 
+const EMPLOYEE_NAV: NavItem[] = [
+  { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
+  { id: 'my_shift', label: 'My Shift', mobileLabel: 'Shift', icon: CalendarClock },
+  { id: 'handover', label: 'Live Handover', mobileLabel: 'Handover', icon: Mic },
+  { id: 'responsibilities', label: 'My Responsibilities', mobileLabel: 'Tasks', icon: CheckSquare },
+  { id: 'history', label: 'Handover History', mobileLabel: 'History', icon: History },
+  { id: 'how_it_works', label: 'How It Works', mobileLabel: 'Guide', icon: BookOpen },
+  { id: 'profile', label: 'Profile & Settings', mobileLabel: 'Settings', icon: Settings },
+];
+
+const SUPERVISOR_NAV: NavItem[] = [
+  { id: 'home', label: 'Dashboard', mobileLabel: 'Home', icon: Home },
+  { id: 'shift_monitoring', label: 'Shift Monitoring', mobileLabel: 'Shifts', icon: CalendarClock },
+  { id: 'escalations', label: 'Escalations', mobileLabel: 'Alerts', icon: AlertTriangle },
+  { id: 'review', label: 'Approvals', mobileLabel: 'Approvals', icon: ClipboardCheck },
+  { id: 'history', label: 'Handover History', mobileLabel: 'History', icon: History },
+  { id: 'analytics', label: 'Analytics & ROI', mobileLabel: 'Analytics', icon: BarChart3 },
+  { id: 'profile', label: 'Profile & Settings', mobileLabel: 'Settings', icon: Settings },
+];
+
+const ADMIN_NAV: NavItem[] = [
+  { id: 'home', label: 'Overview', mobileLabel: 'Home', icon: Home },
+  { id: 'employees', label: 'Employee Management', mobileLabel: 'Staff', icon: Users },
+  { id: 'shifts', label: 'Shift Management', mobileLabel: 'Shifts', icon: CalendarClock },
+  { id: 'knowledge', label: 'Enterprise Knowledge', mobileLabel: 'Docs', icon: Database },
+  { id: 'diagnostics', label: 'System Diagnostics', mobileLabel: 'System', icon: Activity },
+  { id: 'profile', label: 'Profile & Settings', mobileLabel: 'Settings', icon: Settings },
+];
+
+const DEMO_PERSONA_BUTTONS: Array<{
+  workerId: 'worker-out-01' | 'worker-in-01' | 'worker-sup-01' | 'worker-admin-01';
+  label: string;
+}> = [
+  { workerId: 'worker-out-01', label: 'Murugan K.' },
+  { workerId: 'worker-in-01', label: 'Priya S.' },
+  { workerId: 'worker-sup-01', label: 'Supervisor' },
+  { workerId: 'worker-admin-01', label: 'Admin' },
+];
+
+function getRoleDisplayLabel(role: UserRole): string {
+  const canonical = normalizeUserRole(role);
+  if (canonical === UserRole.ADMIN) return 'Administrator';
+  if (canonical === UserRole.SUPERVISOR) return 'Supervisor';
+  return 'Employee';
+}
+
+/**
+ * Refined Obsidian Copper Application Shell.
+ * - Collapsible desktop sidebar (248px expanded / 72px collapsed) with single wordmark.
+ * - Strictly role-scoped navigation.
+ * - Clean top bar with active section title, shift context, profile access, and Sign Out.
+ * - Explicit isolated Demo Workspace bar rendered ONLY during demo sessions.
+ */
 export const LayoutShell: React.FC<LayoutShellProps> = ({
   activeSection,
   onSelectSection,
-  activeRole,
-  onChangeRole,
-  activeWorker,
-  operatingMode,
-  aiConfigured,
-  rightPanel,
+  authSession,
+  assignedShifts,
+  onSignOut,
+  onSwitchDemoPersona,
+  onResetDemo,
+  demoBusy = false,
   children,
 }) => {
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const canonicalRole = normalizeUserRole(authSession.role);
+  const isDemo = Boolean(authSession.isDemo);
+
+  const navItems =
+    canonicalRole === UserRole.ADMIN
+      ? ADMIN_NAV
+      : canonicalRole === UserRole.SUPERVISOR
+        ? SUPERVISOR_NAV
+        : EMPLOYEE_NAV;
+
+  const activeNavItem = navItems.find((item) => item.id === activeSection) ?? navItems[0];
+  const primaryShift = assignedShifts[0] ?? null;
+  const shiftSummaryText = primaryShift
+    ? `${primaryShift.shiftName} · ${primaryShift.startTime}–${primaryShift.endTime}`
+    : authSession.shiftLabel || authSession.department || 'Operations';
+
+  const navigateAndClose = (section: NavSectionId) => {
+    onSelectSection(section);
+    setMobileMenuOpen(false);
+  };
 
   return (
-    <div className="min-h-dvh bg-[#151A19] text-[#F5F2EA] flex flex-col lg:flex-row overflow-x-clip">
-      {/* DESKTOP LEFT NAVIGATION */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 xl:w-72 shrink-0 border-r border-[#35413A] bg-[#19201E] h-dvh sticky top-0">
-        <div className="px-5 py-5 border-b border-[#35413A]">
-          <ShiftShieldLogo />
+    <div className="min-h-screen bg-[#101715] text-[#F4F2ED] flex flex-col lg:flex-row">
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-[#2B3831] bg-[#151E19] transition-[width] duration-200 ${
+          sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-[248px]'
+        }`}
+      >
+        <div
+          className={`h-14 px-4 border-b border-[#2B3831] flex items-center ${
+            sidebarCollapsed ? 'justify-center' : 'justify-between'
+          } gap-2`}
+        >
+          <button
+            type="button"
+            onClick={() => onSelectSection('home')}
+            className="flex items-center text-left cursor-pointer min-w-0"
+            title="ShiftShield AI"
+          >
+            <ShiftShieldLogo compact iconOnly={sidebarCollapsed} />
+          </button>
+
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="p-1.5 rounded-lg text-[#83948A] hover:text-[#F4F2ED] hover:bg-[#1B2520] transition-colors cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Primary navigation">
-          {NAV_ITEMS.map((item) => {
+        {/* Role-Scoped Navigation */}
+        <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+          {!sidebarCollapsed && (
+            <p className="px-2.5 pb-2 text-[11px] font-medium text-[#83948A]">
+              {getRoleDisplayLabel(authSession.role)} workspace
+            </p>
+          )}
+
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                title={sidebarCollapsed ? item.label : undefined}
                 onClick={() => onSelectSection(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`w-full flex items-center ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                } h-10 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#2C3630] text-[#DCA46B]'
-                    : 'text-[#A5B2AA] hover:text-[#F5F2EA] hover:bg-[#232B28]'
+                    ? 'bg-[#212E28] text-[#DFA76E] border border-[#34443B]'
+                    : 'text-[#A9B8B0] hover:text-[#F4F2ED] hover:bg-[#1B2520] border border-transparent'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
         </nav>
 
-        {/* Prototype Role Switcher & Mode Summary */}
-        <div className="p-4 border-t border-[#35413A] space-y-3 bg-[#151A19]/60">
-          <div>
-            <div className="flex items-center justify-between text-xs text-[#A5B2AA]">
-              <span className="flex items-center gap-1.5 font-medium text-[#F5F2EA]">
-                <UserCheck className="w-3.5 h-3.5 text-[#DCA46B]" />
-                Prototype Role
-              </span>
-              <span className="font-mono-tech text-[11px]">{activeWorker.badgeCode}</span>
-            </div>
-            <select
-              aria-label="Select prototype role"
-              value={activeRole}
-              onChange={(e) => onChangeRole(e.target.value as UserRole)}
-              className="mt-1.5 w-full rounded-lg border border-[#35413A] bg-[#232B28] px-3 py-2 text-xs text-[#F5F2EA] focus:border-[#DCA46B] cursor-pointer"
+        {/* Sidebar Footer: Collapse Expand + Account Identity + Sign Out */}
+        <div className="p-3 border-t border-[#2B3831] space-y-2">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="w-full h-9 rounded-xl text-[#83948A] hover:text-[#F4F2ED] hover:bg-[#1B2520] flex items-center justify-center transition-colors cursor-pointer"
             >
-              {ROLE_OPTIONS.map((opt) => (
-                <option key={opt.role} value={opt.role}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1.5 text-[11px] leading-snug text-[#A5B2AA]">
-              {activeWorker.name} · Prototype role switch only (not production auth).
-            </p>
-          </div>
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          )}
 
-          <div className="pt-2 border-t border-[#35413A] text-xs text-[#A5B2AA] space-y-0.5">
-            <p className="font-medium text-[#F5F2EA]">{modeLabel(operatingMode)}</p>
-            <p className="text-[11px]">
-              {aiConfigured
-                ? 'Gemini AI available on server'
-                : 'Running key-free (local rules active)'}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => onSelectSection('profile')}
+            title={`${authSession.name} · Profile & Settings`}
+            className={`w-full rounded-xl border border-[#2B3831] bg-[#101715]/80 hover:border-[#34443B] transition-colors flex items-center ${
+              sidebarCollapsed ? 'justify-center p-2' : 'gap-2.5 px-2.5 py-2'
+            } text-left cursor-pointer`}
+          >
+            <Avatar name={authSession.name} size="sm" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-[#F4F2ED] truncate">{authSession.name}</p>
+                <p className="text-[11px] text-[#83948A] truncate">
+                  {authSession.employeeId || authSession.badgeCode} ·{' '}
+                  {getRoleDisplayLabel(authSession.role)}
+                </p>
+              </div>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            title={isDemo ? 'Exit Demo & Sign Out' : 'Sign Out'}
+            className={`w-full h-9 rounded-xl border border-[#2B3831] hover:border-[#EF7777]/45 text-xs font-medium text-[#A9B8B0] hover:text-[#EF7777] flex items-center justify-center ${
+              sidebarCollapsed ? 'px-0' : 'gap-2 px-3'
+            } transition-colors cursor-pointer`}
+          >
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>{isDemo ? 'Exit Demo' : 'Sign Out'}</span>}
+          </button>
         </div>
       </aside>
 
-      {/* MOBILE COMPACT BRANDED HEADER (strictly <= 15% viewport height with bottom nav) */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-[#35413A] bg-[#19201E]">
-        <div className="min-w-0 shrink">
-          <ShiftShieldLogo compact />
-        </div>
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <select
-            aria-label="Select prototype role"
-            value={activeRole}
-            onChange={(e) => onChangeRole(e.target.value as UserRole)}
-            className="min-h-[40px] rounded-md border border-[#35413A] bg-[#232B28] px-2 py-1.5 text-xs text-[#F5F2EA] max-w-[116px] sm:max-w-[160px] truncate"
-          >
-            {ROLE_OPTIONS.map((opt) => (
-              <option key={opt.role} value={opt.role}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          {rightPanel && (
-            <button
-              type="button"
-              onClick={() => setMobilePanelOpen(true)}
-              className="min-h-[40px] px-2.5 py-1.5 rounded-md border border-[#35413A] bg-[#232B28] text-xs font-medium text-[#DCA46B] flex items-center gap-1 whitespace-nowrap cursor-pointer"
-            >
-              <span>Intel</span>
-              <ChevronUp className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* CENTRAL WORKSPACE */}
-      <main className="flex-1 min-w-0 pb-20 lg:pb-0">
-        <div className="max-w-[980px] mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-7">{children}</div>
-      </main>
-
-      {/* DESKTOP RIGHT INTELLIGENCE PANEL */}
-      {rightPanel && (
-        <aside className="hidden xl:block xl:w-88 2xl:w-96 shrink-0 border-l border-[#35413A] bg-[#19201E] h-dvh sticky top-0 overflow-y-auto p-6">
-          {rightPanel}
-        </aside>
-      )}
-
-      {/* TABLET/MOBILE EXPANDABLE STRUCTURED INTELLIGENCE DRAWER */}
-      {rightPanel && mobilePanelOpen && (
-        <div className="fixed inset-0 z-50 xl:hidden bg-black/70 flex items-end justify-center">
-          <div className="w-full max-h-[82dvh] overflow-y-auto rounded-t-2xl border-t border-[#35413A] bg-[#19201E] p-5">
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#35413A]">
-              <span className="text-sm font-semibold text-[#F5F2EA]">Structured Shift Intelligence</span>
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Application Header */}
+        <header className="sticky top-0 z-30 border-b border-[#2B3831] bg-[#101715]/95 backdrop-blur-sm">
+          <div className="px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
-                onClick={() => setMobilePanelOpen(false)}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#35413A] text-[#A5B2AA]"
-                aria-label="Close intelligence panel"
+                aria-label="Open navigation menu"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 -ml-2 rounded-lg text-[#A9B8B0] hover:text-[#F4F2ED] hover:bg-[#1B2520] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="lg:hidden shrink-0">
+                <ShiftShieldLogo compact iconOnly />
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#F4F2ED] truncate">
+                  {activeNavItem?.label ?? 'Workspace'}
+                </p>
+                <p className="text-[11px] text-[#83948A] truncate hidden sm:block">
+                  {shiftSummaryText}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+              <span className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#83948A]">
+                <ShieldCheck
+                  className={`w-3.5 h-3.5 ${isDemo ? 'text-[#DFA76E]' : 'text-[#6BC69A]'}`}
+                />
+                <span>{isDemo ? 'Demo sandbox' : 'Live workspace'}</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => onSelectSection('profile')}
+                className="hidden sm:inline-flex items-center gap-2 text-xs text-[#C7D2CC] hover:text-[#F4F2ED] transition-colors cursor-pointer"
+              >
+                <Avatar name={authSession.name} size="sm" />
+                <span className="max-w-[140px] truncate font-medium">{authSession.name}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="lg:hidden text-xs font-medium text-[#A9B8B0] hover:text-[#EF7777] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
               </button>
             </div>
-            {rightPanel}
           </div>
-        </div>
-      )}
 
-      {/* MOBILE BOTTOM NAVIGATION */}
+          {/* Explicit Isolated Demo Workspace Bar — ONLY in Demo Sessions */}
+          {isDemo && (
+            <div className="px-4 sm:px-6 lg:px-8 py-2 border-t border-[#DFA76E]/25 bg-[#1B1914] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#DFA76E]">Demo Workspace</span>
+                <span className="text-[#83948A] hidden md:inline">Isolated synthetic session ·</span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {DEMO_PERSONA_BUTTONS.map((p) => {
+                    const isCurrent = authSession.userId === p.workerId;
+                    return (
+                      <button
+                        key={p.workerId}
+                        type="button"
+                        disabled={demoBusy || isCurrent}
+                        onClick={() => void onSwitchDemoPersona?.(p.workerId)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer disabled:cursor-default whitespace-nowrap ${
+                          isCurrent
+                            ? 'bg-[#DFA76E] text-[#101715]'
+                            : 'bg-[#151E19] text-[#A9B8B0] hover:text-[#F4F2ED] border border-[#2B3831]'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {onResetDemo && (
+                <button
+                  type="button"
+                  disabled={demoBusy}
+                  onClick={() => void onResetDemo()}
+                  className="text-[11px] font-medium text-[#A9B8B0] hover:text-[#DFA76E] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset Demo</span>
+                </button>
+              )}
+            </div>
+          )}
+        </header>
+
+        {/* Main Content Viewport */}
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 pb-24 lg:pb-10">
+          {children}
+        </main>
+      </div>
+
+      {/* Compact Mobile Bottom Bar (first 4 role destinations) */}
       <nav
-        aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#35413A] bg-[#19201E] px-1 py-1.5 flex items-center justify-around"
+        aria-label="Mobile quick navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-14 border-t border-[#2B3831] bg-[#151E19]/95 backdrop-blur-sm grid grid-cols-4"
       >
-        {NAV_ITEMS.slice(0, 5).map((item) => {
+        {navItems.slice(0, 4).map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
           return (
@@ -210,39 +372,86 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
               key={item.id}
               type="button"
               onClick={() => onSelectSection(item.id)}
-              className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-md text-[10px] sm:text-[11px] font-medium whitespace-nowrap ${
-                active ? 'text-[#DCA46B]' : 'text-[#A5B2AA]'
+              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+                active ? 'text-[#DFA76E]' : 'text-[#83948A]'
               }`}
             >
-              <Icon className="w-4 h-4 mb-0.5" />
-              <span>{item.shortLabel}</span>
+              <Icon className="w-4 h-4" />
+              <span className="truncate max-w-full px-1">{item.mobileLabel}</span>
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={() =>
-            onSelectSection(activeSection === 'diagnostics' ? 'settings' : 'diagnostics')
-          }
-          className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-md text-[10px] sm:text-[11px] font-medium whitespace-nowrap ${
-            activeSection === 'diagnostics' || activeSection === 'settings'
-              ? 'text-[#DCA46B]'
-              : 'text-[#A5B2AA]'
-          }`}
-        >
-          {activeSection === 'diagnostics' ? (
-            <>
-              <Settings className="w-4 h-4 mb-0.5" />
-              <span>Settings</span>
-            </>
-          ) : (
-            <>
-              <Activity className="w-4 h-4 mb-0.5" />
-              <span>Diag</span>
-            </>
-          )}
-        </button>
       </nav>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-black/70"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative w-72 max-w-[85vw] bg-[#151E19] border-r border-[#2B3831] flex flex-col z-10">
+            <div className="px-4 h-14 border-b border-[#2B3831] flex items-center justify-between">
+              <ShiftShieldLogo compact />
+              <button
+                type="button"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 rounded-lg text-[#83948A] hover:text-[#F4F2ED] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-4 py-3 border-b border-[#2B3831] flex items-center gap-2.5">
+              <Avatar name={authSession.name} size="sm" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#F4F2ED] truncate">{authSession.name}</p>
+                <p className="text-[11px] text-[#83948A] truncate">
+                  {getRoleDisplayLabel(authSession.role)} · {shiftSummaryText}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex-1 p-3 space-y-1 overflow-y-auto">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigateAndClose(item.id)}
+                    className={`w-full flex items-center gap-3 px-3 h-10 rounded-xl text-sm font-medium cursor-pointer ${
+                      active
+                        ? 'bg-[#212E28] text-[#DFA76E] border border-[#34443B]'
+                        : 'text-[#A9B8B0] hover:bg-[#1B2520] hover:text-[#F4F2ED] border border-transparent'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="p-4 border-t border-[#2B3831]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void onSignOut();
+                }}
+                className="w-full h-10 rounded-xl border border-[#2B3831] hover:border-[#EF7777]/45 text-xs font-medium text-[#EF7777] flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{isDemo ? 'Exit Demo & Sign Out' : 'Sign Out'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,32 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  --background: #151A19;
-  --surface: #232B28;
-  --surface-elevated: #2C3630;
-  --primary: #DCA46B;
-  --text-primary: #F5F2EA;
-  --text-secondary: #A5B2AA;
-  --border: #35413A;
-  --success: #79C6A3;
-  --warning: #E8B96E;
-  --danger: #EF7777;
+  --bg-canvas: #101715;
+  --bg-secondary: #151E19;
+  --bg-surface: #1B2520;
+  --bg-surface-hover: #212E28;
+  --border-subtle: #2B3831;
+  --border-strong: #34443B;
+  --accent-copper: #DFA76E;
+  --accent-copper-hover: #E7B683;
+  --text-primary: #F4F2ED;
+  --text-secondary: #A9B8B0;
+  --text-muted: #83948A;
+  --status-success: #6BC69A;
+  --status-warning: #E9B66C;
+  --status-critical: #EF7777;
 }
 
 @layer base {
   html {
     color-scheme: dark;
-    background-color: var(--background);
+    background-color: var(--bg-canvas);
     color: var(--text-primary);
-    font-family: 'Manrope', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
-    letter-spacing: 0.005em;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    letter-spacing: 0.004em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    background-color: var(--background);
+    background-color: var(--bg-canvas);
     color: var(--text-primary);
     min-height: 100dvh;
     margin: 0;
+    overflow-x: hidden;
   }
 
   code,
@@ -41,7 +48,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--accent-copper);
     outline-offset: 2px;
   }
 }
@@ -49,7 +56,7 @@
 @keyframes orb-breathe {
   0%, 100% {
     transform: scale(1);
-    opacity: 0.92;
+    opacity: 0.9;
   }
   50% {
     transform: scale(1.03);
@@ -57,8 +64,43 @@
   }
 }
 
+@keyframes shield-pulse {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.62;
+    transform: scale(1.025);
+  }
+}
+
+@keyframes signal-flow {
+  0% {
+    stroke-dashoffset: 32;
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.45;
+  }
+}
+
 .orb-idle-breathe {
-  animation: orb-breathe 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: orb-breathe 3.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.shield-halo-animate {
+  transform-origin: center;
+  animation: shield-pulse 5.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.signal-flow-animate {
+  stroke-dasharray: 4 6;
+  animation: signal-flow 4.5s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -72,21 +114,21 @@
   }
 }
 
-/* Custom subtle scrollbars for industrial dark surfaces */
+/* Subtle dark scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--background);
+  background: var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--border-subtle);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #48584F;
+  background: var(--border-strong);
 }

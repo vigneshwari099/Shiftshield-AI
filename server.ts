@@ -3,7 +3,10 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { attachGeminiLiveWebSocketServer } from './server/ai/geminiLiveGateway';
+import { validateProductionSecurityConfig } from './server/auth/authService';
 import { ShiftShieldDatabase } from './server/db';
+import { ConfigurableEnterpriseKnowledgeAdapter } from './server/knowledge/enterpriseRepository';
 import { createApiRouter } from './server/routes/api';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,10 +20,13 @@ export async function startServer(): Promise<void> {
   const isProduction = process.env.NODE_ENV === 'production';
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '15mb' }));
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '5mb' }));
 
   const db = new ShiftShieldDatabase();
-  app.use('/api', createApiRouter(db, startedAtMs));
+  validateProductionSecurityConfig(db.hasLiveAdmin());
+  const knowledgeProvider = new ConfigurableEnterpriseKnowledgeAdapter(db);
+  app.use('/api', createApiRouter(db, startedAtMs, knowledgeProvider));
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
@@ -34,7 +40,7 @@ export async function startServer(): Promise<void> {
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir));
       app.get('*', (req, res, next) => {
-        if (req.path.startsWith('/api')) {
+        if (req.path.startsWith('/api') || req.path.startsWith('/ws')) {
           next();
           return;
         }
@@ -49,11 +55,14 @@ export async function startServer(): Promise<void> {
 
   const server = app.listen(port, host, () => {
     console.log(
-      `[ShiftShield Voice AI] Listening on http://${host}:${port} (${isProduction ? 'production' : 'development'}) | SQLite: ${db.dbPath}`
+      `[ShiftShield AI] Listening on http://${host}:${port} (${isProduction ? 'production' : 'development'}) | SQLite: ${db.dbPath}`
     );
   });
 
+  const liveWss = attachGeminiLiveWebSocketServer(server, db, knowledgeProvider);
+
   const shutdown = () => {
+    liveWss.close();
     server.close(() => {
       db.close();
       process.exit(0);
@@ -64,6 +73,6 @@ export async function startServer(): Promise<void> {
 }
 
 startServer().catch((err) => {
-  console.error('[ShiftShield Voice AI] Failed to start server:', err);
+  console.error('[ShiftShield AI] Failed to start server:', err);
   process.exit(1);
 });

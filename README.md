@@ -1,163 +1,134 @@
-# ShiftShield Voice AI
+# ShiftShield AI — Beyond Handover. Verified Understanding.
 
-**Every shift understood. Even in the noise.**
+**Team:** INNOVEXERA  
+**Hackathon:** Build with Google Gemini 2026  
+**Problem Statement:** PS01 — Voice-Powered Enterprise Knowledge & Decision Agent  
+**Prototype URL:** `https://shiftshield.ai.studio/`
 
-Developed by **INNOVEXERA** for the **Scaler × Wispr Flow Hackathon**.
-
-> **Important Prototype & Safety Disclaimer:** ShiftShield Voice AI is a **two-day hackathon prototype** for shift handover communication capture and verbal comprehension acknowledgment. It is **not certified industrial safety software**, does not perform equipment lockout/tagout (LOTO) verification, and never authorizes or controls industrial machinery.
-
----
-
-## 1. Product Overview & Problem Statement
-
-In Indian factories, textile mills, manufacturing plants, and warehouses, shift handovers happen rapidly in noisy environments across mixed languages (Tamil, Tanglish, English, Hindi, Hinglish). Critical warnings—such as *"Machine 04 is overheating; do not restart until the technician checks it"*—are frequently misheard, skipped, or acknowledged with a reflex *"Yes"* without confirming actual understanding.
-
-**ShiftShield Voice AI** is a voice-first, multilingual shift handover verification platform combining three core innovations:
-
-1. **Living Voice Orb** — Signature Obsidian & Copper high-DPI Canvas voice interface driven directly by Web Audio API `AnalyserNode` time-domain waveform layers, 56 radial copper frequency bars, and real RMS amplitude with 9 distinct conversational states (including silence settling, processing rings, sage-green spoken playback with mic suspension, confirmation pulse, green completion checkmark, error recovery, and Wispr Flow ready state), `prefers-reduced-motion` support, and optional opt-in Continuous Conversation Mode.
-2. **NoiseShield Engine** — Practical browser-based audio capture (`getUserMedia` constraints + Web Audio API 85 Hz high-pass / 3.8 kHz low-pass / `DynamicsCompressorNode` DSP chain), real `AnalyserNode` waveform & RMS/clipping/silence telemetry, dual raw vs. processed A/B diagnostic capture, and intelligent clarification prompts.
-3. **Voice Handover Integrity Protocol (V-HIP)** — Two-way spoken verification that generates open-ended comprehension questions from confirmed restrictions, blocks bare *"Yes"* and contradictory/negated answers (e.g., *"I will restart before the technician checks"* or *"I don't need to wait for inspection"*), separates audio-recognition retries from comprehension retries, and automatically escalates instructions for supervisor review after two unresolved comprehension attempts.
+ShiftShield AI is a real-time, voice-powered Enterprise Knowledge and Decision Agent for industrial shift handovers. Instead of relying on unverified verbal handoffs, ShiftShield AI reconciles spoken shift reports against enterprise maintenance tickets, SOPs, quality holds, dispatch schedules, and incident logs over native audio-to-audio **Gemini Live API**, challenges incoming employee comprehension through the 5-stage **Handover Integrity Protocol (HIP v2)**, and enforces server-authorized human-in-the-loop supervisor sign-off.
 
 ---
 
-## 2. Core Features & Operating Modes
+## Core Capabilities
 
-ShiftShield Voice AI loads and operates **completely without API keys, external databases, or mandatory login**:
+1. **Genuine Enterprise Authentication & Role-Based Access Control:**
+   - Dedicated login portal for **Employee**, **Supervisor**, and **Administrator** accounts.
+   - Passwords are stored using Node.js `crypto.scrypt` with per-user random salts and timing-safe comparison.
+   - Signed HMAC-SHA256 sessions delivered via `HttpOnly` cookies (`Secure; SameSite=None; Partitioned` over HTTPS) and validated server-side against persisted SQLite session records.
+   - Immediate HTTP and active `/ws/live` WebSocket session revocation on logout or employee deactivation, plus same-origin CSRF enforcement on cookie-authenticated mutations and WebSocket upgrades.
+   - Production startup (`NODE_ENV=production`) enforces a strong `SESSION_SECRET` (minimum 32 characters) and an active live Administrator account, disables public first-run setup (`POST /api/auth/setup-admin`), and never overwrites an existing live Administrator on restart.
 
-| Mode | Description | API Key Needed? |
-| :--- | :--- | :--- |
-| **Mode 1: Standard Key-Free Mode** | Full application loads with browser microphone capture, live `AnalyserNode` waveform, Web Speech API recognition, deterministic local multilingual rule engine (English, Tamil, Tanglish, Hindi, Hinglish), SQLite persistence, coordinated `SpeechSynthesis` playback, and deterministic V-HIP verification. | **No** |
-| **Mode 2: AI-Enhanced Mode** | Optional server-side Gemini integration (`gemini-4-hydrogen` + `gemini-3.5-transcribe`) with strict Zod JSON schema validation for broader multilingual extraction, briefing translation, true NoiseShield-processed audio transcription, and semantic V-HIP assistance. | Optional (`GEMINI_API_KEY`) |
-| **Mode 3: Sample Demonstration Mode** | Clearly labelled pre-written scenarios (`Sample Data`) allowing evaluators without microphone hardware to step through extraction, spoken machine corrections, V-HIP negation traps, and supervisor escalation. Never presented as live speech or AI output. | **No** |
+2. **Authenticated Shift & Employee Lifecycle Management:**
+   - Administrators manage employees (create, update, activate/deactivate) and scheduled shift assignments (outgoing employee, incoming employee, supervisor, line, window).
+   - Handovers are bound to assigned shifts: only the assigned outgoing employee can initiate the handover, only the assigned incoming employee can complete comprehension verification (self-verification is blocked with `HTTP 403`), unassigned employees are blocked (`HTTP 403`), and only an authorized Supervisor/Administrator can approve responsibility transfer.
 
----
+3. **Isolated Reviewer Demo Workspace:**
+   - One-click reviewer walkthrough with 4 switchable personas (**Outgoing Operator**, **Incoming Operator**, **Supervisor**, **Administrator**).
+   - Completely isolated per-namespace SQLite storage (`is_demo = 1`, unique `demo_namespace`) with automatic 2-hour session expiry, one-click workspace reset, and a persistent 50-request AI usage cap per demo namespace that cannot be bypassed by switching personas or resetting the demo workspace.
 
-## 3. Architecture Summary
+4. **Native Audio-to-Audio Gemini Live Gateway (`/ws/live`) & Barge-In:**
+   - Server-side WebSocket proxy using `@google/genai` `live.connect` (`apiVersion: 'v1beta'`) targeting `gemini-4-live` on Gemini Developer API (or `gemini-live-2.5-flash-native-audio` when `GEMINI_PROVIDER=vertex`).
+   - Bidirectional 16 kHz PCM microphone streaming to 24 kHz PCM gapless playback with live transcriptions and automatic English / Tamil / Tanglish support.
+   - Real-time barge-in handling via `serverContent.interrupted`, local voice activity detection, and manual interrupt controls: `AudioPlaybackQueueManager` immediately halts active `AudioBufferSourceNode` nodes, clears queued audio, increments `playbackEpoch` to discard stale frames, and measures stop latency in milliseconds.
+   - Full manual text fallback remains available when microphone hardware or live audio is unavailable.
 
-- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4 (Obsidian & Copper design system), Lucide icons, Web Audio API (`AnalyserNode`, `BiquadFilterNode`, `DynamicsCompressorNode`), Browser `SpeechRecognition` & coordinated `SpeechSynthesis`.
-- **Backend:** Node.js 22 + Express serving both `/api/*` endpoints and compiled frontend assets on a single origin (`0.0.0.0`).
-- **Database:** Embedded persistent SQLite (`better-sqlite3`, WAL mode) with automatic schema migration on startup, parameterized queries, and idempotent handover creation (`clientRequestId`).
-- **Optional AI Layer:** Server-side `@google/genai` adapter with explicit timeouts, schema validation, and transparent fallback to the deterministic local rule engine.
+5. **7 Validated Gemini Function-Calling Schemas (`server/ai/geminiTools.ts`):**
+   - `search_enterprise_knowledge`
+   - `get_pending_obligations`
+   - `verify_handover_claim`
+   - `save_handover_draft`
+   - `evaluate_understanding`
+   - `request_supervisor_review`
+   - `propose_responsibility_transfer`
+   - Every tool call enforces Zod schema validation, idempotency keys, workspace and shift-ownership authorization, and workspace-scoped audit logging in `tool_executions`.
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture diagram and fallback strategy.
+6. **5-Stage Handover Integrity Protocol (HIP v2):**
+   - `HIP-Discover` → `HIP-Verify` → `HIP-Challenge` → `HIP-Transfer` → `HIP-Learn`.
+   - Deterministic comprehension verification blocks bare `"Yes"`, vague `"Later"`, and urgency overrides (`"I will restart it because production is urgent"`).
+   - Handover completion is blocked (`HTTP 409`) whenever critical obligations or contradictions remain unresolved; supervisor approval records shift accountability transfer without clearing underlying maintenance or QA holds.
 
----
+7. **Google Cloud Discovery Engine Integration with Keyless Cloud Run ADC:**
+   - Connects to Discovery Engine (`projects/{projectId}/locations/{location}/collections/default_collection/dataStores/{datastoreId}/servingConfigs/default_search:search`) using `google-auth-library` Application Default Credentials (attached Cloud Run runtime service account) with automatic token refresh and one-shot `HTTP 401` refresh-and-retry.
+   - `GOOGLE_APPLICATION_CREDENTIALS` is optional for local development; `GEMINI_ENTERPRISE_ACCESS_TOKEN` is a development-only fallback strictly ignored when `NODE_ENV=production`.
+   - Transparently falls back to the local structured SQLite synthetic repository (covering `MT-104`, `SOP-017`, `QA-102`, `DS-205`, `INC-008`, `SR-001`, `EP-001`, and additional operational records) when Discovery Engine is unavailable or lacks IAM access in a local sandbox.
 
-## 4. Prerequisites
-
-- **Docker route (recommended):** Docker & Docker Compose v2.
-- **Local Node route:** Node.js `>= 22.0.0` and npm `>= 10.0.0` (plus `python3`, `make`, `g++` if compiling `better-sqlite3` from source on Linux).
-- **Browser:** Chrome or Edge recommended for full Web Speech API (`SpeechRecognition`), `MediaDevices`, and `SpeechSynthesis` support.
-
----
-
-## 5. One-Command Docker Startup (No `.env` or API Key Required)
-
-```bash
-git clone <PUBLIC_REPOSITORY_URL>
-cd shiftshield-voice-ai
-docker compose up --build
-```
-
-Open **`http://localhost:8080`** in your browser.
-
-- Health check endpoint: `http://localhost:8080/api/health`
-- Persistent database volume: `shiftshield_data` mounted at `/app/data/shiftshield.db`
-- Optional Gemini AI key:
-
-```bash
-GEMINI_API_KEY="your-key-here" docker compose up --build
-```
-
-> **Note on HTTPS for Public Deployment:** Browser microphone APIs (`navigator.mediaDevices.getUserMedia` and `SpeechRecognition`) require a secure context (**HTTPS**) in production deployments. `http://localhost:8080` and `http://localhost:3000` are treated as secure contexts by browsers during local evaluation.
+8. **Quantified ROI & Operational Metrics:**
+   - Stores measured `manual_baseline` and `ai_assisted` benchmark runs separately from illustrative ROI assumptions and displays `"Not measured"` until real timed runs are recorded.
 
 ---
 
-## 6. Local Development Startup
+## Environment Variables
+
+Configure variables via `.env` locally or Google Cloud Run / AI Studio Secrets in deployment. Never commit secret values to source control.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `NODE_ENV` | Production (`production`) | Enables strict production security checks (mandatory `SESSION_SECRET`, disabled public admin setup, disables dev token fallback). |
+| `PORT` | Optional (default `3000`) | HTTP and WebSocket server listening port. |
+| `SESSION_SECRET` | **Required in production** (>= 32 chars) | Server-side HMAC-SHA256 signing secret for session cookies and Bearer tokens. Never exposed to the browser. |
+| `ADMIN_BOOTSTRAP_EMAIL` | Recommended for first production boot | Initial Administrator email created once on an empty live database. |
+| `ADMIN_BOOTSTRAP_PASSWORD` | Recommended for first production boot (>= 12 chars) | Initial Administrator password hashed with `scrypt`. Never overwrites an existing active live Administrator on restart. |
+| `GEMINI_API_KEY` | Required for Gemini Developer API | Server-side Gemini Developer API key for Gemini Live (`/ws/live`) and Gemini text analysis. |
+| `GEMINI_PROVIDER` | Optional (`developer` \| `vertex`) | Selects Gemini Developer API (`developer`, default) or Vertex AI (`vertex`). |
+| `GEMINI_LIVE_MODEL` | Optional (default `gemini-4-live`) | Gemini Live native audio model identifier. |
+| `GEMINI_ENTERPRISE_PROJECT_ID` | Optional (for Discovery Engine) | Google Cloud project ID hosting the Discovery Engine data store. |
+| `GEMINI_ENTERPRISE_DATASTORE_ID` | Optional (for Discovery Engine) | Discovery Engine Data Store ID. |
+| `GEMINI_ENTERPRISE_LOCATION` | Optional (default `global`) | Discovery Engine location (`global`, `us`, `eu`, etc.). |
+| `GOOGLE_CLOUD_PROJECT` | Optional (Vertex AI only) | Google Cloud project ID when `GEMINI_PROVIDER=vertex`. |
+| `GOOGLE_CLOUD_LOCATION` | Optional (Vertex AI only) | Google Cloud region when `GEMINI_PROVIDER=vertex`. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Optional (local dev only) | Optional local service account JSON path; not required on Cloud Run when using keyless runtime ADC. |
+| `GEMINI_ENTERPRISE_ACCESS_TOKEN` | Optional (local dev only) | Temporary local bearer token fallback; strictly ignored when `NODE_ENV=production`. |
+| `DB_PATH` | Optional (default `./shiftshield.db`) | SQLite database file path. |
+| `APP_URL` | Optional | Public base URL of the deployed application. |
+
+---
+
+## Local Setup & Verification Commands
 
 ```bash
 npm install
+cp .env.example .env
+# Add GEMINI_API_KEY and SESSION_SECRET in .env
 npm run dev
 ```
 
-Open **`http://localhost:3000`**.
-
-For a production local build:
+Run verification checks:
 
 ```bash
-npm run build
-npm start
+npm test          # Runs Vitest suite (33 automated tests covering auth, RBAC, shift workflows, HIP v2, tools, demo isolation, and security hardening)
+npm run lint      # Runs TypeScript type-checking (tsc --noEmit)
+npm run build     # Produces production frontend bundle in dist/
 ```
 
-### Optional API Configuration
-
-Copy `.env.example` to `.env` if you wish to enable Mode 2 (AI-Enhanced Mode):
-
-```env
-GEMINI_API_KEY=
-PORT=3000
-DB_PATH=./data/shiftshield.db
-```
-
-Never commit `.env` files or API keys to version control.
-
----
-
-## 7. Wispr Flow Desktop & Mobile Compatibility
-
-ShiftShield includes a dedicated **Wispr Flow** speech provider mode and editable dictation inputs across **Voice Workspace**, **Incoming Shift**, **Integrity Review**, and **Supervisor Notes**.
-
-- Select **Wispr Flow** in the speech provider bar: the Living Voice Orb enters **Wispr Flow dictation ready** mode and keeps the browser microphone cleanly **inactive** so it never conflicts with Wispr Flow or fakes live audio waves.
-- Click into any editable dictation field and press/hold your Wispr Flow hotkey to dictate handover instructions, missing details, Tanglish corrections, verification answers, or supervisor review notes.
-- Inputs submitted in this mode are explicitly tagged as `wispr_flow` in the timeline and SQLite audit log, clearly distinguished from direct browser microphone recognition. ShiftShield never invents an unofficial Wispr Flow SDK/API or claims access to Wispr Flow internal audio metrics.
-
----
-
-## 8. Demo Walkthrough (Under 3 Minutes)
-
-1. **Outgoing Worker (`Voice Workspace`):** Tap the Voice Orb (or use Wispr Flow / Sample Mode) and speak:
-   *"Machine number four overheating aaguthu. Maintenance team-ku inform panniten. Technician check panra varaikkum restart panna koodathu."*
-2. **Targeted Spoken Correction:** When ShiftShield reads back Machine 04, say: *"Machine four illa, machine five."* Observe that only the machine identifier updates to `Machine 05` while the issue, responsible team, and restriction stay intact.
-3. **Confirm & Persist:** Say *"Confirm"*, then save the handover to SQLite.
-4. **Incoming Worker (`Incoming Shift`):** Switch role to **Incoming Worker** (prototype convenience), say *"Start my handover"*, test *"Speak slowly"* or *"Explain in Tamil"*, then click **Start V-HIP Verification**.
-5. **V-HIP Verification (`Integrity Review`):** Answer *"I will restart before the technician checks"* (blocked by negation detection) or *"Immediately"* twice to trigger automatic supervisor escalation—or answer *"After the technician checks it"* to acknowledge.
-6. **Supervisor (`Supervisor`):** Inspect actual SQLite counts, transcripts, failed worker attempts, and record a review note, re-verification request, or attributed manual acknowledgment (without erasing failed attempts).
-
----
-
-## 9. Automated Testing & Type Checking
+Start in production mode:
 
 ```bash
-npm run lint
-npm test
-npm run build
+NODE_ENV=production npm start
 ```
 
-All 20 automated unit, Express HTTP API, and SQLite persistence tests pass cleanly without any API keys. See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for the complete Test A–O verification matrix separating automated runs from manual microphone, Wispr Flow, and Docker checks.
+---
+
+## Cloud Run Deployment Summary
+
+1. Deploy from Google AI Studio / Cloud Run to service `shiftshield-voice-ai` (region `asia-southeast1`, project `gen-lang-client-0933318476`) with runtime service account `shiftshield-ai-service@gen-lang-client-0933318476.iam.gserviceaccount.com` attached (granting `roles/discoveryengine.viewer` or `discoveryengine.servingConfigs.search`).
+2. Configure all required runtime environment variables (`NODE_ENV=production`, `SESSION_SECRET`, `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`, `GEMINI_API_KEY`, `GEMINI_PROVIDER=developer`, `GEMINI_LIVE_MODEL=gemini-4-live`, `GEMINI_ENTERPRISE_PROJECT_ID`, `GEMINI_ENTERPRISE_DATASTORE_ID`, `GEMINI_ENTERPRISE_LOCATION=global`, `APP_URL`). Do **not** set `GEMINI_ENTERPRISE_ACCESS_TOKEN` or upload JSON key files in production.
+3. Verify `/api/health`, login with the bootstrapped Administrator account, confirm Discovery Engine search latency and indexed documents, and run an end-to-end shift handover + reviewer demo check.
 
 ---
 
-## 10. Browser Compatibility & Known Limitations
+## Prototype Limitations & Honest Disclosures
 
-- **Browser SpeechRecognition Stream Limitation:** The browser Web Speech API (`SpeechRecognition`) manages its own microphone stream and does not consume the separate Web Audio DSP stream created by NoiseShield. To run recognition strictly on NoiseShield-processed audio, select the **Audio AI** provider (requires `GEMINI_API_KEY`) or inspect raw vs. processed playback in **Diagnostics**.
-- **Online Requirement for Web Speech API:** Browser `SpeechRecognition` relies on browser-managed speech services and is not fully offline. When offline or unsupported (e.g., Firefox), use **Wispr Flow** or **Manual Fallback**.
-- **No Neural Speaker Isolation:** NoiseShield applies standard browser `noiseSuppression`/`echoCancellation`/`autoGainControl` plus Web Audio high-pass/low-pass/compressor DSP filters; it does not claim neural speaker separation.
-- **Role Switching:** Prototype worker identities (`Murugan K.`, `Priya S.`, `Rajeshwari N.`) are demonstration conveniences without production authentication.
-
----
-
-## 11. Safety Boundaries & Privacy
-
-- **Communication Acknowledgment Only:** An "Acknowledged" status confirms that verbal handover communication was reviewed—it never certifies machinery safety, electrical isolation, or operational readiness.
-- **Zero Equipment Control:** ShiftShield has no PLC/IoT/SCADA integrations and never sends machine restart or stop commands.
-- **Audio Privacy:** Raw audio is **never permanently stored** in SQLite or on disk by default. Optional temporary playback stays strictly in browser memory with explicit user consent in Settings.
+- **Database Persistence on Stateless Containers:** This prototype stores operational, auth, shift, and audit data in local SQLite (WAL mode). On stateless container runtimes like Cloud Run, local disk storage is ephemeral across cold starts or instance replacements unless backed by a persistent volume or migrated to Cloud SQL / Firestore.
+- **Synthetic Operational Dataset:** The local fallback repository and reviewer demo workspace use realistic synthetic manufacturing records (`MT-104`, `SOP-017`, `QA-102`, `DS-205`, `INC-008`, `SR-001`, `EP-001`) for safe hackathon evaluation.
+- **Audio Hardware & Browser Testing:** End-to-end microphone capture, speaker playback, and physical voice barge-in require testing in a real desktop/mobile browser with audio permissions granted; automated tests validate server WebSocket lifecycle, barge-in queue state, and audio cancellation logic without physical microphone hardware.
+- **Baseline Benchmark Metrics:** No manual vs. AI-assisted stopwatch benchmark runs are pre-fabricated in the repository; the Analytics & ROI view reports `"Not measured"` until operators record real timed runs.
 
 ---
 
-## 12. Third-Party Dependencies & Licenses
+## Additional Documentation
 
-- React / React DOM (MIT)
-- Express (MIT)
-- better-sqlite3 (MIT)
-- Vite / Tailwind CSS / Lucide React / Zod / Vitest (MIT)
-- `@google/genai` (Apache-2.0)
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — Gemini Live architecture, barge-in flow, 7 tool schemas, security & storage model.
+- [`docs/DEMO_SCRIPT.md`](./docs/DEMO_SCRIPT.md) — Under-2-minute live jury walkthrough.
+- [`docs/PITCH_DECK_CONTENT.md`](./docs/PITCH_DECK_CONTENT.md) — Jury feedback traceability, build journey, and ROI model.
+- [`docs/SUBMISSION_CHECKLIST.md`](./docs/SUBMISSION_CHECKLIST.md) — Prototype readiness & verification checklist.
+- [`docs/TEST_REPORT.md`](./docs/TEST_REPORT.md) — Automated vs. manual runtime test matrix.
